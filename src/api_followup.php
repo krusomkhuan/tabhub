@@ -95,9 +95,9 @@ function fu_visits($semesterId, ?callable $keep = null): array {
   $done = [];
   foreach (readTable('SupervisionVisits') as $v) if ((string)$v['semester_id'] === str($semesterId) && $v['status'] === 'done') $done[$v['unit_key']] = ($done[$v['unit_key']] ?? 0) + 1;
   $units = supervise_units($semesterId);
-  // กิจกรรมในสถานประกอบการไม่ต้องรายงานการนิเทศ (ยังบันทึกนิเทศได้ในเมนูนิเทศออนไลน์ แต่ไม่นับว่าค้าง)
+  // กิจกรรมในสถานประกอบการและโครงงานไม่ต้องรายงานการนิเทศ (ยังบันทึกนิเทศได้ในเมนูนิเทศออนไลน์ แต่ไม่นับว่าค้าง)
   $courses = idx_table('Courses');
-  $units = array_filter($units, fn($u) => (string)($courses[$u['course_id']]['course_type'] ?? '') !== 'activity');
+  $units = array_filter($units, fn($u) => !in_array((string)($courses[$u['course_id']]['course_type'] ?? ''), ['activity', 'project'], true));
   if ($keep) $units = array_filter($units, $keep);
   $out = [];
   foreach ($units as $key => $u) {

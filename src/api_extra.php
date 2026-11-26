@@ -384,8 +384,6 @@ function supervise_units($semesterId): array {
   foreach (readTable('Plans') as $p) {
     if ((string)$p['semester_id'] !== str($semesterId)) continue;
     $sessions = $byPlan[$p['id']] ?? [];
-    // วิชาโครงงานไม่ใช่วิชาที่ออกไปเรียนในสถานประกอบการ ไม่ต้องนิเทศ แม้ตั้งห้อง/แผนเป็นสถานประกอบการไว้
-    if ((string)($ctx['courses'][$p['course_id']]['course_type'] ?? '') === 'project') continue;
     if (!supervise_is_workplace($p, $sessions, $ctx)) continue;
     $key = js_true($p['joint_key'] ?? '') ? 'J:' . $p['joint_key'] : 'P:' . $p['id'];
     $u = &$units[$key];

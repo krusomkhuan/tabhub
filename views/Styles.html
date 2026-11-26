@@ -62,6 +62,68 @@
   .stat-card { display: flex; gap: 14px; align-items: center; margin: 0; }
   .stat-card .si { width: 46px; height: 46px; border-radius: 12px; background: var(--pri-soft); display: flex; align-items: center; justify-content: center; font-size: 22px; }
   .sec-title { margin: 22px 0 10px; font-size: 16px; }
+  /* ===== Overview Dashboard (วงโคจร) ===== */
+  .orbit-card { padding: 0; overflow: hidden; background: linear-gradient(120deg, #f1f4ff, #f6f0ff 45%, #eef8ff); }
+  .orbit-head { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-bottom: 1px solid rgba(120,140,200,.18); background: rgba(255,255,255,.55); }
+  .orbit-head b { font-size: 15px; }
+  .orb-pill { font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 99px; background: #d8f5e6; color: #13804a; }
+  .orbit-head { position: relative; }
+  .orb-online { border: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .orb-online:hover { background: #c4efd8; }
+  .orb-dot { width: 8px; height: 8px; border-radius: 50%; background: #1fbf6b; box-shadow: 0 0 0 0 rgba(31,191,107,.6); animation: orbPulse 2s infinite; flex-shrink: 0; }
+  @keyframes orbPulse { 70% { box-shadow: 0 0 0 7px rgba(31,191,107,0); } 100% { box-shadow: 0 0 0 0 rgba(31,191,107,0); } }
+  .orb-pop { position: absolute; right: 12px; top: calc(100% + 6px); z-index: 120; width: 300px; max-width: calc(100vw - 48px); max-height: 340px; overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(16,24,40,.18); padding: 10px 12px; }
+  .orb-u { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .orb-u:first-of-type { margin-top: 6px; }
+  .orb-u .av { width: 30px; height: 30px; border-radius: 50%; background: var(--pri-soft); color: var(--pri); display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+  .orb-u small { display: block; font-size: 11.5px; }
+  .orbit { position: relative; height: 460px; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, rgba(255,255,255,.75), rgba(255,255,255,0) 60%), linear-gradient(135deg, #dfe6ff 0%, #ece6ff 35%, #f4f0e6 70%, #e6f0f6 100%); }
+  .orb-neb { position: absolute; border-radius: 50%; filter: blur(50px); opacity: .55; pointer-events: none; }
+  .orb-neb.n1 { width: 40%; height: 60%; left: -5%; top: 10%; background: #c7d2ff; }
+  .orb-neb.n2 { width: 35%; height: 55%; right: 0; top: -10%; background: #f3d6f5; }
+  .orb-neb.n3 { width: 40%; height: 50%; left: 35%; bottom: -25%; background: #fde9c4; }
+  .orb-star { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #8a93b8; opacity: .5; animation: orbTw 4s ease-in-out infinite; pointer-events: none; }
+  .orb-star.big { width: 4px; height: 4px; background: #fff; box-shadow: 0 0 8px 3px rgba(255,255,255,.9); opacity: .9; }
+  @keyframes orbTw { 50% { opacity: .15; } }
+  .orb-ring { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; border: 1px dashed rgba(110,120,190,.35); pointer-events: none; }
+  .orb-ring:nth-of-type(odd) { border-style: dotted; border-color: rgba(70,150,160,.4); }
+  .orb-sun { position: absolute; left: 50%; top: 50%; width: 84px; height: 84px; transform: translate(-50%,-50%); z-index: 50; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px #3346c9, 0 0 40px 18px rgba(90,110,255,.35), 0 0 120px 40px rgba(140,160,255,.25); display: flex; align-items: center; justify-content: center; }
+  .orb-sun img { width: 76px; height: 76px; object-fit: contain; border-radius: 50%; position: relative; }
+  .orb-rays { position: absolute; inset: -40px; border-radius: 50%; background: repeating-conic-gradient(rgba(90,120,255,.22) 0 2deg, transparent 2deg 18deg); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); mask: radial-gradient(circle, #000 30%, transparent 70%); animation: sp 60s linear infinite; }
+  .orb-planet { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; text-decoration: none; color: #1d2a5a; text-align: center; will-change: transform; }
+  .orb-ball { position: relative; width: var(--z); height: var(--z); border-radius: 50%; margin-bottom: 4px; background: radial-gradient(circle at 32% 28%, #fff 0, var(--c1) 22%, var(--c2) 70%, var(--c3) 100%); box-shadow: 0 0 18px 4px var(--g), inset -4px -6px 10px rgba(0,0,0,.25); transition: transform .2s; }
+  a.orb-planet:hover .orb-ball { transform: scale(1.18); }
+  a.orb-planet:hover b { color: var(--pri); }
+  .orb-planet b { font-size: 13px; line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 2px rgba(255,255,255,.9); }
+  .orb-planet small { font-size: 11.5px; color: #4b5584; white-space: nowrap; text-shadow: 0 1px 2px rgba(255,255,255,.9); }
+  .orb-belt { position: absolute; left: -45%; top: 32%; width: 190%; height: 36%; border-radius: 50%; border: 3px solid var(--c1); opacity: .65; transform: rotate(-12deg); }
+  .orb-moon { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #b48cf0 50%, #7a4fd0); animation: orbMoon var(--s) linear infinite; }
+  @keyframes orbMoon { from { transform: rotate(0) translateX(calc(var(--z) * .85)) rotate(0); } to { transform: rotate(360deg) translateX(calc(var(--z) * .85)) rotate(-360deg); } }
+  .orbit.paused .orb-moon, .orbit.paused .orb-rays, .orbit.paused .orb-star { animation-play-state: paused; }
+  .orb-ring.sat { border: 1.5px dotted rgba(31,160,110,.45); }
+  .orb-sat { position: absolute; left: 0; top: 0; outline: none; cursor: default; }
+  .orb-sat-ball { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; background: radial-gradient(circle at 32% 28%, #8ff0c0, #12985c 60%, #075334); box-shadow: 0 0 0 3px rgba(31,191,107,.18), 0 0 16px 5px rgba(31,191,107,.45); animation: orbPulse 2.4s infinite; }
+  .orb-sat::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); white-space: nowrap; padding: 6px 12px; border-radius: 10px; font-size: 13px; background: rgba(255,255,255,.96); color: #1d2433; box-shadow: 0 6px 20px rgba(16,24,40,.16); opacity: 0; pointer-events: none; transition: opacity .15s; }
+  .orb-sat:hover::after, .orb-sat:focus::after { opacity: 1; }
+  .orb-sat:hover .orb-sat-ball { transform: scale(1.25); }
+  .c-cyan { --c1: #6fe3f0; --c2: #1aa6c4; --c3: #0c5f86; --g: rgba(40,190,220,.45); }
+  .c-violet { --c1: #c9a9ff; --c2: #8b5cf6; --c3: #4c1d95; --g: rgba(139,92,246,.45); }
+  .c-green { --c1: #7ef0b5; --c2: #10a36a; --c3: #05583a; --g: rgba(16,163,106,.5); }
+  .c-purple { --c1: #e3b8ff; --c2: #9b4fe0; --c3: #4a1883; --g: rgba(170,90,240,.45); }
+  .c-blue { --c1: #8fc2ff; --c2: #2a74e0; --c3: #0d3a8a; --g: rgba(42,116,224,.45); }
+  .c-teal { --c1: #9ff3e2; --c2: #1fb7a0; --c3: #0b5f58; --g: rgba(31,183,160,.45); }
+  .c-pink { --c1: #ffc0e6; --c2: #d65cad; --c3: #7a1f63; --g: rgba(214,92,173,.45); }
+  .c-indigo { --c1: #b9c4ff; --c2: #4f63e8; --c3: #1e2a8a; --g: rgba(79,99,232,.45); }
+  .c-gold { --c1: #ffe58a; --c2: #f0b323; --c3: #a5650a; --g: rgba(245,190,40,.6); }
+  .c-red { --c1: #ffb0a8; --c2: #e5484d; --c3: #8a1418; --g: rgba(229,72,77,.5); }
+  @media (max-width: 700px) {
+    .orbit { height: 460px; }
+    .orbit-head b { white-space: nowrap; } .orb-pill { font-size: 11px; }
+    .orb-ball { width: calc(var(--z) * .75); height: calc(var(--z) * .75); }
+    .orb-sun { width: 60px; height: 60px; } .orb-sun img { width: 54px; height: 54px; }
+    .orb-planet b { font-size: 11px; } .orb-planet small { font-size: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) { .orb-moon, .orb-rays, .orb-star, .orb-dot, .orb-sat-ball { animation: none; } }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
   .tile { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow); transition: transform .12s, box-shadow .12s; }
   .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(36,87,214,.14); border-color: #c9d6f5; }
@@ -110,6 +172,10 @@
   .login-wrap .btn.pri.login-submit:hover { background: #1b466f; border-color: #1b466f; }
   .login h3 { font-size: 22px; margin-bottom: 4px; }
   .btn.lg { padding: 11px 16px; font-size: 15px; border-radius: 10px; }
+  .login-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; color: var(--muted); font-size: 13px; }
+  .login-or::before, .login-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+  .g-btn-wrap { display: flex; justify-content: center; min-height: 44px; align-items: center; }
+  .g-btn-wrap.busy { opacity: .5; pointer-events: none; }
   .pub-link { display: block; text-align: center; margin-top: 18px; padding: 10px; border-radius: 10px; background: #f4f7ff; text-decoration: none; font-size: 14px; }
   @media (max-width: 760px) {
     .side { position: fixed; left: -270px; z-index: 50; transition: left .2s; }
@@ -223,6 +289,11 @@
   .page h2 { text-align: center; margin: 0; font-size: 18px; } .page .sub { text-align: center; margin: 2px 0 10px; }
   .signs { display: flex; justify-content: space-around; margin-top: 28px; text-align: center; font-size: 13px; gap: 10px; }
   .signs div { min-width: 150px; }
+  /* ใบสรุปเสนอเบิก: ช่องลงนามทั้งชุดขึ้นหน้าใหม่พร้อมกัน ไม่ถูกตัดกลางบรรทัด
+     (ฟอนต์ TH Sarabun วาดวรรณยุกต์สูงกว่าบรรทัด ถ้าบรรทัดถูกย้ายหน้า ไม้โท/สระบนจะค้างอยู่ท้ายหน้าเดิม) */
+  .sum-signs { break-inside: avoid; page-break-inside: avoid; padding-top: 12px; } /* padding เก็บสระ/วรรณยุกต์บรรทัดแรกไว้ในกล่อง */
+  .sum-signs .signs { line-height: 1.6; }
+  @media print { .sum-signs .signs { margin-top: 18px; } }
   .bk-auto { margin-top: 14px; align-items: center; gap: 14px; }
   /* สีตารางเรียน */
   .cg-row { margin-top: 10px; padding: 12px; background: var(--lock); border-radius: 10px; }
@@ -596,7 +667,17 @@
   .otf-right .otf-sign, .otf-right .otf-date { width: 55%; text-align: center; }
   .otf-sign { text-align: center; margin-top: 8px; }
   .otf-week .otf-sign { margin-top: 2px; }
-  .otf-week .cv-sig-body, .otf-week .cv-sig-label { line-height: 1.35; }
+  .otf-week .cv-sig-body, .otf-week .cv-sig-label, .otf-summary .cv-sig-body, .otf-summary .cv-sig-label { line-height: 1.35; }
+  .otf-summary .otf-sign { margin-top: 3px; } /* แบบสรุปจบในหน้าเดียวพร้อมช่องกรรมการตรวจ */
+  .receipt-committee { break-inside: avoid; page-break-inside: avoid; }
+  /* ใบรายสัปดาห์ที่ตารางยาว (otf-long) / ยาวมาก (otf-xlong): ลดระยะบรรทัดให้จบหน้าเดียว */
+  .ot-form .otf-long { line-height: 1.08; }
+  .otf-long .otf-table { font-size: 10.5pt; line-height: 1; }
+  .otf-week.otf-long .cv-sig-body, .otf-week.otf-long .cv-sig-label { line-height: 1.15; }
+  .ot-form .otf-xlong { font-size: 14pt; line-height: 1; }
+  .ot-form .otf-xlong h2 { font-size: 15pt; }
+  .otf-xlong .otf-table { font-size: 9.5pt; line-height: .95; }
+  .otf-week.otf-xlong .cv-sig-body, .otf-week.otf-xlong .cv-sig-label { line-height: 1.05; }
   .otf-date { text-align: center; }
   .otf-opinions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; margin: 6px 0; }
   .otf-opinions > div { min-width: 0; }
@@ -801,6 +882,17 @@
   html[data-theme="dark"] table.data th { background: #202c39; color: var(--ink); }
   html[data-theme="dark"] table.data td, html[data-theme="dark"] table.data th { border-color: var(--line); }
   html[data-theme="dark"] .hero { background: linear-gradient(120deg, var(--card) 55%, #1d2c40); }
+  html[data-theme="dark"] .orbit-card { background: #121b2a; }
+  html[data-theme="dark"] .orbit-head { background: rgba(20,30,46,.8); border-color: var(--line); }
+  html[data-theme="dark"] .orb-pill { background: #123a2a; color: #6fdca0; }
+  html[data-theme="dark"] .orb-online:hover { background: #18503a; }
+  html[data-theme="dark"] .orb-sat::after { background: #1f2b3a; color: #e6edf3; }
+  html[data-theme="dark"] .orbit { background: radial-gradient(ellipse at 50% 50%, rgba(60,80,170,.35), rgba(0,0,0,0) 60%), linear-gradient(135deg, #0b1230, #170f33 45%, #0c1a2c); }
+  html[data-theme="dark"] .orb-neb { opacity: .28; }
+  html[data-theme="dark"] .orb-star { background: #cfd6ff; }
+  html[data-theme="dark"] .orb-ring { border-color: rgba(150,165,255,.28); }
+  html[data-theme="dark"] .orb-planet, html[data-theme="dark"] .orb-planet b { color: #e6ecff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  html[data-theme="dark"] .orb-planet small { color: #a8b2d8; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
   html[data-theme="dark"] .side a.nav.on { background: #2a3a4d; color: #fff; }
   html[data-theme="dark"] table.tt { background: var(--card); }
   html[data-theme="dark"] table.tt th, html[data-theme="dark"] table.tt td { border-color: var(--line); }

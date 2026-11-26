@@ -628,6 +628,11 @@
       return build().then(function (html) { docToolbar(el, html, title, view, true, teachSaver(reportIds, '', title, rebuild)); });
     });
   }
+  // เหตุผลตั้งต้นของเอกสาร: เหตุผลของชุด ต่อด้วยหมายเหตุ/เลขที่คำสั่งทุกแบบที่ไม่ซ้ำกัน (รวมหลายรายการที่พิมพ์หมายเหตุไม่เหมือนกัน)
+  function subReasonText(rows) {
+    var notes = rows.map(function (r) { return String(r.note || '').replace(/\s+/g, ' ').trim(); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
+    return String((rows[0] || {}).reason || '') + (notes.length ? ' ' + notes.join(', ') : '');
+  }
   function savedAt(d) { var t = d.updated_at || d.created_at || ''; return thDate(t) + ' ' + String(t).slice(11, 16) + ' น.'; }
   function savedDocsBox(box, rows, kind) {
     api('subDocList', S.token, rows.map(function (r) { return r.id; }), kind).then(function (list) {
@@ -664,7 +669,7 @@
     var m = modal('<h3>รายงานการสอนแทน / สอนชดเชย</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ เลือกรูปแบบเอกสารได้โดยไม่เปลี่ยนประเภทรายการในระบบ หลังสร้างรายงานแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' +
       '<div class="alert alert-info"><b>รายวิชาชุดเดียวกับใบขออนุญาต</b><ul class="mb-0">' + rows.map(function (r) { var c = courseOf(r.course_id); return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + esc(groupCode(r.group_id)) + ' · ' + esc(dayLabel(r.date)) + ' · ' + periodLabel(r.start, r.length) + '</li>'; }).join('') + '</ul></div>' +
       '<div class="form-grid"><div><label class="form-label">รูปแบบรายงาน</label><select id="srKind" class="form-select"><option value="sub">การสอนแทน</option><option value="makeup">การสอนชดเชย</option></select></div><div><label class="form-label">วันที่บันทึกข้อความ</label><input id="srDate" type="date" class="form-control"></div><div><label class="form-label">เลขที่บันทึกข้อความ</label><input id="srNo" class="form-control"></div><div><label class="form-label">ตำแหน่งผู้รายงาน</label><input id="srRank" class="form-control" value="' + esc(rankText(t.position)) + '"></div></div>' +
-      '<label class="form-label mt-2">เหตุผล / รายละเอียดการมอบหมาย</label><textarea id="srReason" class="form-control" rows="2">' + esc(first.reason + (first.note ? ' ' + first.note : '')) + '</textarea>' +
+      '<label class="form-label mt-2">เหตุผล / รายละเอียดการมอบหมาย</label><textarea id="srReason" class="form-control" rows="2">' + esc(subReasonText(rows)) + '</textarea>' +
       '<p class="small muted mt-2 mb-1">บันทึกข้อความรวมเป็นใบเดียว ส่วนภาพประกอบและเนื้อหาแยกเป็นหน้าของแต่ละรายวิชา กรอกทีละวิชาแล้วกด <b>บันทึกรายวิชานี้</b> เก็บไว้ทำต่อภายหลังได้ วิชาที่บันทึกแล้วนับว่ารายงานแล้ว เมื่อครบทุกวิชาจึงกดสร้างรายงานฉบับรวม</p>' +
       parts.map(function (p, pi) {
         return '<fieldset class="sr-part" id="srPart' + pi + '"><legend>' + (parts.length > 1 ? (pi + 1) + '. ' : '') + esc(p.course.code + ' ' + p.course.name) + ' · ' + esc(groupCode(p.group_id)) + ' <small>' + p.rows.map(function (r) { return esc(dayLabel(r.date)); }).join(', ') + '</small> <span class="sr-state" id="srState' + pi + '"></span></legend>' +
@@ -790,18 +795,39 @@
   function makeupOrderReminder() {
     return '<div class="alert alert-warning no-print" role="note"><strong>เอกสารแนบกรณีไปราชการ:</strong> กรุณาแนบสำเนาคำสั่งไปราชการพร้อมบันทึกข้อความขออนุญาตสอนชดเชยเมื่อยื่นเอกสาร โดยแนบภายนอกระบบ ไม่ต้องอัปโหลดไฟล์คำสั่งไปราชการ และระบบไม่ได้จัดเก็บเอกสารคำสั่งนี้</div>';
   }
+  /* รายการในเอกสาร: แสดงวัน/คาบเดิมและวัน/คาบที่สอน ให้ติ๊กเลือกว่าจะใช้รายการใดในเอกสารฉบับนี้ */
+  function subRowPicker(rows) {
+    var makeup = rows[0] && rows[0].type === 'makeup';
+    var sessionOf = function (id) { return S.sessions.filter(function (s) { return String(s.id) === String(id); })[0] || {}; };
+    return '<label class="form-label mb-1 mt-2">รายการที่ใช้ในเอกสารนี้ <span class="small muted">(ติ๊กเฉพาะรายการที่ต้องการ)</span></label><div class="tablewrap mb-2"><table class="data"><thead><tr><th><input type="checkbox" data-pick-all checked style="width:auto" title="เลือกทั้งหมด"></th><th>วันที่ขาดสอน</th><th>คาบเดิม</th><th>วิชา / กลุ่ม</th><th>' + (makeup ? 'วันที่สอนชดเชย' : 'ผู้สอนแทน') + '</th><th>' + (makeup ? 'คาบสอนชดเชย' : 'คาบ') + '</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        var c = courseOf(r.course_id), s = sessionOf(r.session_id), od = r.original_date || r.date;
+        return '<tr><td><input type="checkbox" data-pick-row="' + esc(r.id) + '" checked style="width:auto"></td><td>' + thDate(od) + '</td><td>' + (s.start ? Grid.periodRange(S.settings, s.start, s.length) : '') + '</td><td>' + esc(c.code) + ' ' + esc(c.name) + '<br><span class="small muted">' + esc(groupCode(r.group_id)) + '</span></td><td>' +
+          (makeup ? thDate(r.date) : esc((IDX.Teachers[r.teacher_id] || {}).name)) + '</td><td>' + Grid.periodRange(S.settings, r.start || s.start, r.length || s.length) + ' (' + Number(r.length || s.length) + ' คาบ)</td></tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  function bindRowPicker(m) {
+    var all = m.querySelector('[data-pick-all]');
+    if (all) all.onchange = function () { m.querySelectorAll('[data-pick-row]').forEach(function (x) { x.checked = all.checked; }); };
+  }
+  function pickedRows(m, rows) {
+    var ids = {}; m.querySelectorAll('[data-pick-row]').forEach(function (x) { if (x.checked) ids[x.getAttribute('data-pick-row')] = 1; });
+    return rows.filter(function (r) { return ids[r.id]; });
+  }
   window.makeupRequestForm = function (rows) {
-    var first = rows[0], t = IDX.Teachers[first.original_teacher_id] || {}, dates = rows.map(function (r) { return r.date; }).sort();
-    var m = modal('<h3>ขออนุญาตสอนชดเชย</h3><div id="sdSaved"></div>' + makeupOrderReminder() + '<p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p><div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="mqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">เลขที่หนังสือผู้ปกครอง</label><input id="mqPa" class="form-control" value="ศธ 0633.18/............" placeholder="ศธ 0633.18/เลขที่หนังสือ"></div><div><label class="form-label mb-1">ลงวันที่</label><input id="mqD" type="date" class="form-control"></div><div><label class="form-label mb-1">โทรศัพท์ครูผู้สอน</label><input id="mqT" class="form-control"></div></div>' +
-      '<label class="form-label mb-1 mt-2">เหตุผลที่สอนตามปกติไม่ได้ *</label><textarea id="mqR" class="form-control mb-2" rows="4" placeholder="ได้รับคำสั่งให้นำนักเรียน นักศึกษา เข้าร่วม ... ระหว่างวันที่ ...">' + esc(first.reason + (first.note ? ' ' + first.note : '')) + '</textarea><label class="form-label mb-1">สถานที่เรียนชดเชย</label><input id="mqP" class="form-control mb-2" placeholder="อาคาร ชั้น แผนกวิชา">' +
+    var first = rows[0], t = IDX.Teachers[first.original_teacher_id] || {};
+    var m = modal('<h3>ขออนุญาตสอนชดเชย</h3><div id="sdSaved"></div>' + makeupOrderReminder() + '<p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + subRowPicker(rows) + '<div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="mqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">เลขที่หนังสือผู้ปกครอง</label><input id="mqPa" class="form-control" value="ศธ 0633.18/............" placeholder="ศธ 0633.18/เลขที่หนังสือ"></div><div><label class="form-label mb-1">ลงวันที่ <span class="small muted">(เว้นว่างได้ เขียนเองภายหลัง)</span></label><input id="mqD" type="date" class="form-control"></div><div><label class="form-label mb-1">โทรศัพท์ครูผู้สอน</label><input id="mqT" class="form-control"></div></div>' +
+      '<label class="form-label mb-1 mt-2">เหตุผลที่สอนตามปกติไม่ได้ *</label><textarea id="mqR" class="form-control mb-2" rows="4" placeholder="ได้รับคำสั่งให้นำนักเรียน นักศึกษา เข้าร่วม ... ระหว่างวันที่ ...">' + esc(subReasonText(rows)) + '</textarea><label class="form-label mb-1">สถานที่เรียนชดเชย</label><input id="mqP" class="form-control mb-2" placeholder="อาคาร ชั้น แผนกวิชา">' +
       '<div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="mqGo">สร้างเอกสาร</button></div>', true);
-    $j('#mqD').val(todayStr());
     savedDocsBox(m.querySelector('#sdSaved'), rows, 'makeup_request');
+    bindRowPicker(m);
     $j('#mqGo', m).on('click', function () {
       var f = { no: val('#mqNo'), parentNo: val('#mqPa'), date: val('#mqD'), phone: val('#mqT'), reason: val('#mqR'), place: val('#mqP') };
+      var use = pickedRows(m, rows);
+      if (!use.length) return toast('กรุณาเลือกรายการอย่างน้อย 1 รายการ', 1);
       if (!f.reason.trim()) return toast('กรุณาระบุเหตุผล', 1);
       closeModal();
-      showMakeupRequest(rows, f, dates);
+      showMakeupRequest(use, f, use.map(function (r) { return r.date; }).sort());
     });
   };
   function showMakeupRequest(rows, f, dates) {
@@ -831,20 +857,22 @@
   /* ใบขออนุญาตให้ครูสอนแทน/ดูแลแทน: ครูผู้สอนเดิมขออนุญาต ครูผู้สอนแทนลงชื่อรับทราบ แล้วเสนอตามสายงาน */
   window.subRequestForm = function (rows) {
     var first = rows[0], t = IDX.Teachers[first.original_teacher_id] || {}, by = IDX.Teachers[first.teacher_id] || {};
-    var m = modal('<h3>ขออนุญาตสอนแทน/ดูแลแทน</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' → ผู้สอนแทน ' + esc(by.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้พิมพ์หรือแก้ไขภายหลัง</p>' +
-      '<div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="sqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">ลงวันที่</label><input id="sqD" type="date" class="form-control"></div>' +
+    var m = modal('<h3>ขออนุญาตสอนแทน/ดูแลแทน</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' → ผู้สอนแทน ' + esc(by.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้พิมพ์หรือแก้ไขภายหลัง</p>' + subRowPicker(rows) +
+      '<div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="sqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">ลงวันที่ <span class="small muted">(เว้นว่างได้ เขียนเองภายหลัง)</span></label><input id="sqD" type="date" class="form-control"></div>' +
       '<div><label class="form-label mb-1">ลักษณะงาน</label><select id="sqK" class="form-select"><option value="สอนแทน/ดูแลแทน">สอนแทน/ดูแลแทน</option><option value="สอนแทน">สอนแทน</option><option value="ดูแลแทน">ดูแลแทน</option></select></div></div>' +
-      '<label class="form-label mb-1 mt-2">เหตุผลที่สอนตามปกติไม่ได้ *</label><textarea id="sqR" class="form-control mb-2" rows="3" placeholder="ลาป่วย / ได้รับคำสั่งให้ไปราชการ ... ระหว่างวันที่ ...">' + esc(first.reason + (first.note ? ' ' + first.note : '')) + '</textarea>' +
+      '<label class="form-label mb-1 mt-2">เหตุผลที่สอนตามปกติไม่ได้ *</label><textarea id="sqR" class="form-control mb-2" rows="3" placeholder="ลาป่วย / ได้รับคำสั่งให้ไปราชการ ... ระหว่างวันที่ ...">' + esc(subReasonText(rows)) + '</textarea>' +
       '<label class="form-label mb-1">งานที่มอบหมายให้ผู้เรียน (ถ้ามี)</label><textarea id="sqW" class="form-control mb-2" rows="2" placeholder="เช่น ทำใบงานหน่วยที่ 3 ส่งท้ายคาบ"></textarea>' +
       '<label class="d-flex gap-2 align-items-center small mb-2"><input type="checkbox" id="sqTT" checked style="width:auto"> แนบตารางสอนของครูที่ลา (' + esc(t.name) + ') และครูผู้สอนแทน (' + esc(by.name) + ') ท้ายบันทึกข้อความ</label>' +
       '<div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="sqGo">สร้างเอกสาร</button></div>', true);
-    $j('#sqD').val(todayStr());
     savedDocsBox(m.querySelector('#sdSaved'), rows, 'sub_request');
+    bindRowPicker(m);
     $j('#sqGo', m).on('click', function () {
       var f = { no: val('#sqNo'), date: val('#sqD'), kind: val('#sqK'), reason: val('#sqR'), work: val('#sqW'), timetables: $j('#sqTT').prop('checked') };
+      var use = pickedRows(m, rows);
+      if (!use.length) return toast('กรุณาเลือกรายการอย่างน้อย 1 รายการ', 1);
       if (!f.reason.trim()) return toast('กรุณาระบุเหตุผล', 1);
       closeModal();
-      showSubRequest(rows, f);
+      showSubRequest(use, f);
     });
   };
   function showSubRequest(rows, f) {
@@ -1325,7 +1353,8 @@
         (u.teacher_ids.length ? u.teacher_ids : ['-']).forEach(function (k) {
           var b = by[k] = by[k] || { name: nm('Teachers', k) || 'ยังไม่กำหนดครู', units: 0, done: 0, none: [] };
           b.units++; b.done += Number(u.visits_done) || 0;
-          if (!Number(u.visits_done)) b.none.push(courseOf(u.course_id).code + ' ' + groupsOf(u));
+          // กิจกรรมในสถานประกอบการและโครงงาน บันทึกนิเทศได้แต่ไม่นับว่าค้าง (ต้องตรงกับ fu_visits ใน api_followup.php)
+          if (!Number(u.visits_done) && ['activity', 'project'].indexOf(String(courseOf(u.course_id).course_type || '')) < 0) b.none.push(courseOf(u.course_id).code + ' ' + groupsOf(u));
         });
       });
       var list = sortBy(Object.keys(by).map(function (k) { return by[k]; }), function (b) { return b.name; });

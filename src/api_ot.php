@@ -425,15 +425,53 @@ function ot_dept_summary($roundId, $deptId): array {
       'teacher_id' => $t['id'], 'name' => $t['name'], 'position' => $t['position'], 'scheme' => $c ? ($schemes[$c['scheme_id']]['name'] ?? null) : '',
       'status' => $c ? $c['status'] : 'none', 'vc' => $sm['byLevel']['vc'] ?? 0, 'vs' => $sm['byLevel']['vs'] ?? 0, 'bd' => $sm['byLevel']['bd'] ?? 0,
       'perHeadAmount' => $sm['perHeadAmount'] ?? 0, 'hours' => $c ? num($c['hours']) : 0, 'amount' => $c ? num($c['amount']) : 0,
+      'levels' => ot_claim_levels($sm, $c ? ($schemes[$c['scheme_id']] ?? null) : null),
     ];
   }
   $total = 0; $notLocked = [];
   foreach ($rows as $r) { if ($r['status'] === 'locked') $total += $r['amount']; else $notLocked[] = $r['name']; }
+  // ยอดแยกระดับ (ปวช. / ปวส. / ป.ตรี) สำหรับใบสรุปแยกตามงบที่ใช้เบิกจ่าย
+  $levelTotals = [];
+  foreach (OT_LEVELS as $l) {
+    $amt = 0; $hrs = 0;
+    foreach ($rows as $r) if ($r['status'] === 'locked') { $amt += $r['levels'][$l]['amount']; $hrs += $r['levels'][$l]['hours']; }
+    $levelTotals[$l] = ['hours' => $hrs, 'amount' => round($amt, 2), 'text' => ot_baht_text(round($amt, 2))];
+  }
   $subm = null;
   foreach (readTable('OtSubmissions') as $s) {
     if ((string)$s['round_id'] === str($roundId) && (string)$s['department_id'] === str($deptId) && $s['status'] === 'submitted') { $subm = $s; break; }
   }
-  return ['rows' => $rows, 'total' => $total, 'totalText' => ot_baht_text($total), 'notLocked' => $notLocked, 'submission' => $subm];
+  return ['rows' => $rows, 'total' => $total, 'totalText' => ot_baht_text($total), 'notLocked' => $notLocked, 'submission' => $subm, 'levelTotals' => $levelTotals];
+}
+
+/**
+ * ยอดแยกระดับของใบเบิก 1 ใบ จากสรุปที่บันทึกตอนล็อก
+ *  {vc|vs|bd: {hours: ชม.รวม(รวมรายหัว), paid: ชม.ค่าสอน, rate: บาท/ชม., perhead: บาทรายหัว, amount: บาทรวม}}
+ *  ใบที่บันทึกก่อนมียอดรายสัปดาห์แยกระดับ: คิดจากชั่วโมง × อัตราของแบบการเบิก และนับรายหัวไว้ที่ระดับที่มีชั่วโมงมากที่สุด
+ */
+function ot_claim_levels(?array $sm, ?array $schemeRow): array {
+  $sch = $schemeRow ? ot_scheme($schemeRow) : null;
+  $out = [];
+  foreach (OT_LEVELS as $l) $out[$l] = ['hours' => 0, 'paid' => 0, 'rate' => $sch ? num($sch['levels'][$l]['rate'] ?? 0) : 0, 'perhead' => 0, 'amount' => 0];
+  if (!$sm) return $out;
+  $weeks = (array)($sm['weeks'] ?? []);
+  $hasLevels = false;
+  foreach ($weeks as $w) if (isset($w['levels'])) { $hasLevels = true; break; }
+  if ($hasLevels) {
+    foreach ($weeks as $w) foreach (OT_LEVELS as $l) {
+      $lv = $w['levels'][$l] ?? null;
+      if (!$lv) continue;
+      $paid = num($w['paid'][$l] ?? 0);
+      $out[$l]['hours'] += num($lv['hours']); $out[$l]['paid'] += $paid; $out[$l]['amount'] += num($lv['amount']);
+      $out[$l]['perhead'] += num($lv['amount']) - $paid * $out[$l]['rate'];
+    }
+  } else {
+    foreach (OT_LEVELS as $l) { $out[$l]['paid'] = num($sm['byLevel'][$l] ?? 0); $out[$l]['hours'] = $out[$l]['paid']; $out[$l]['amount'] = $out[$l]['paid'] * $out[$l]['rate']; }
+    $ph = num($sm['perHeadAmount'] ?? 0);
+    if ($ph) { $top = OT_LEVELS[0]; foreach (OT_LEVELS as $l) if ($out[$l]['paid'] > $out[$top]['paid']) $top = $l; $out[$top]['perhead'] += $ph; $out[$top]['amount'] += $ph; }
+  }
+  foreach (OT_LEVELS as $l) foreach (['perhead', 'amount'] as $k) $out[$l][$k] = round($out[$l][$k], 2);
+  return $out;
 }
 
 function api_otDeptSummary($token = '', $roundId = '', $deptId = '') {
@@ -455,9 +493,14 @@ function api_otDeptSummary($token = '', $roundId = '', $deptId = '') {
       }
       foreach ($summary['notLocked'] as $name) $notLocked[] = $name . ' (' . $dept['name'] . ')';
       $total += $summary['total'];
-      $totals[] = ['department_id' => $dept['id'], 'department_name' => $dept['name'], 'hours' => $hours, 'amount' => $summary['total'], 'locked_count' => $locked, 'not_locked_count' => count($summary['notLocked'])];
+      $totals[] = ['department_id' => $dept['id'], 'department_name' => $dept['name'], 'hours' => $hours, 'amount' => $summary['total'], 'locked_count' => $locked, 'not_locked_count' => count($summary['notLocked']), 'levels' => $summary['levelTotals']];
     }
-    return ['rows' => $rows, 'total' => $total, 'totalText' => ot_baht_text($total), 'notLocked' => $notLocked, 'submission' => null, 'departments' => $totals];
+    $levelTotals = [];
+    foreach (OT_LEVELS as $l) {
+      $amt = round(array_sum(array_map(fn($d) => $d['levels'][$l]['amount'], $totals)), 2);
+      $levelTotals[$l] = ['hours' => array_sum(array_map(fn($d) => $d['levels'][$l]['hours'], $totals)), 'amount' => $amt, 'text' => ot_baht_text($amt)];
+    }
+    return ['rows' => $rows, 'total' => $total, 'totalText' => ot_baht_text($total), 'notLocked' => $notLocked, 'submission' => null, 'departments' => $totals, 'levelTotals' => $levelTotals];
   }
   return ot_dept_summary($roundId, $deptId);
 }

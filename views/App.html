@@ -120,6 +120,7 @@ function renderLogin() {
     '<label class="f">รหัสผ่าน</label><div class="pw-wrap"><input id="lp" type="password" autocomplete="current-password" required>' +
     '<button type="button" class="pw-eye" id="pwEye" aria-label="แสดงรหัสผ่าน" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button></div>' +
     '<button class="btn pri lg login-submit">เข้าสู่ระบบ</button></form>' +
+    (S.settings.google_client_id ? '<div class="login-or"><span>หรือ</span></div><div id="gBtn" class="g-btn-wrap"><span class="small muted">กำลังโหลดปุ่ม Google…</span></div>' : '') +
     '<a class="pub-link" href="?page=public" target="_blank">📅 ดูตารางเรียน / ตารางสอน (ไม่ต้องเข้าระบบ) →</a>' +
     (PWA.installed() ? '' : '<button type="button" class="btn pwa-login" onclick="PWA.add()">📲 เพิ่มไอคอนลงมือถือ</button>') + '</div><p class="app-ver">เวอร์ชัน ' + esc(APP_VERSION) + '<br>ผู้พัฒนา: ' + esc(APP_DEVELOPERS) + '<br><a href="?page=pdpa" target="_blank">นโยบายคุ้มครองข้อมูลส่วนบุคคล</a></p><button type="button" class="theme-btn login-theme" onclick="Theme.toggle()" aria-label="สลับโหมดกลางคืน" title="สลับโหมดกลางคืน"></button></div>';
   $('#pwEye').onclick = function () {
@@ -132,6 +133,7 @@ function renderLogin() {
   var gears = $('.login-gears'), idle = null, busy = false;
   function spin(on) { if (gears) gears.classList.toggle('on', on || busy); }
   ['#lu', '#lp'].forEach(function (id) { $(id).addEventListener('input', function () { spin(true); clearTimeout(idle); idle = setTimeout(function () { spin(false); }, 1000); }); });
+  if (S.settings.google_client_id) googleButton($('#gBtn'));
   $('#lf').onsubmit = function (e) {
     e.preventDefault();
     var btn = $('#lf .login-submit'); btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ…';
@@ -140,6 +142,39 @@ function renderLogin() {
       S.token = r.token; store('tt_token', r.token); S.sel = { mode: 'group' }; start();
     }).catch(function () { btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ'; busy = false; spin(false); });
   };
+}
+
+/* เข้าสู่ระบบด้วย Google (Google Identity Services) ระบบตรวจ token ที่เซิร์ฟเวอร์ แล้วเข้าบัญชีที่อีเมลตรงกัน
+   สคริปต์ของ Google ตั้ง window.google ใหม่ จึงเก็บ google.script (ตัวเรียก API ของระบบ) ไว้แล้วใส่คืน */
+function loadGsi() {
+  if (loadGsi.p) return loadGsi.p;
+  var keep = window.google && window.google.script;
+  loadGsi.p = new Promise(function (res, rej) {
+    var sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = function () { window.google = window.google || {}; if (keep && !window.google.script) window.google.script = keep; res(window.google); };
+    sc.onerror = function () { loadGsi.p = null; rej(); };
+    document.head.appendChild(sc);
+  });
+  return loadGsi.p;
+}
+function googleButton(box) {
+  if (!box) return;
+  loadGsi().then(function (g) {
+    if (!document.body.contains(box)) return;
+    g.accounts.id.initialize({
+      client_id: S.settings.google_client_id, ux_mode: 'popup', auto_select: false, cancel_on_tap_outside: true,
+      callback: function (r) {
+        if (!r || !r.credential) return;
+        box.classList.add('busy');
+        api('googleLogin', r.credential).then(function (x) {
+          S.token = x.token; store('tt_token', x.token); S.sel = { mode: 'group' }; start();
+        }).catch(function () { box.classList.remove('busy'); });
+      }
+    });
+    box.innerHTML = '';
+    g.accounts.id.renderButton(box, { type: 'standard', theme: document.documentElement.dataset.theme === 'dark' ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', logo_alignment: 'center', locale: 'th', width: Math.min(400, Math.max(200, box.clientWidth || 320)) });
+  }).catch(function () { box.innerHTML = '<span class="small muted">โหลดปุ่มเข้าสู่ระบบด้วย Google ไม่ได้ ตรวจการเชื่อมต่ออินเทอร์เน็ต</span>'; });
 }
 
 function start() {
@@ -240,7 +275,7 @@ function renderShell() {
     '<div class="content" id="content"></div></div></div>';
   $('#semSel').onchange = function () { S.sem = this.value; store('tt_sem', S.sem); loadSchedule().then(function () { go(S.view); }); };
   if ($('#deptSel')) $('#deptSel').onchange = function () { api('setActiveDept', S.token, this.value).then(function () { location.reload(); }); };
-  $('#outBtn').onclick = function () { api('logout', S.token); store('tt_token', null); S.token = null; S.sel = { mode: 'group' }; renderLogin(); };
+  $('#outBtn').onclick = function () { try { google.accounts.id.disableAutoSelect(); } catch (e) {} api('logout', S.token); store('tt_token', null); S.token = null; S.sel = { mode: 'group' }; renderLogin(); };
   $('#pwBtn').onclick = changePw;
   $('#profBtn').onclick = editProfile;
   $('#sigBtn').onclick = function () { $('#umenu').classList.remove('open'); go('signature'); };
@@ -828,6 +863,7 @@ VIEWS.dashboard = function (el) {
   S.sessions.forEach(function (s) { got[s.plan_id] = (got[s.plan_id] || 0) + (Number(s.length) || 0); });
   S.plans.forEach(function (p) { var n = Sched.planPeriods(p, C); need += n; done += Math.min(n, got[p.id] || 0); });
   var pct = need ? (done < need ? Math.min(99, Math.round(done / need * 100)) : 100) : 0;
+  var pc = planCheck();
   var tiles = [
     ['schedule', '🧩', 'จัดตารางเรียน', 'จัดอัตโนมัติ / ลากวาง', 'dept'], ['reports', '🖨', 'พิมพ์ตาราง', 'กลุ่ม · ครู · ห้อง', 'teacher'],
     ['plans', '📚', 'แผนการเรียน', 'วิชา ครู ห้อง ของแต่ละกลุ่ม', 'dept'], ['plancheck', '✅', 'ตรวจสอบแผนการเรียน', 'จัดตารางครบหรือยัง', 'teacher'], ['ot-claims', '💰', 'ค่าสอนเกินภาระงาน', 'เลือกชั่วโมงเบิกรายสัปดาห์', 'teacher'],
@@ -840,7 +876,8 @@ VIEWS.dashboard = function (el) {
   ].filter(function (t) { return can(t[4]); });
   el.innerHTML = '<div class="hero card"><div class="grow"><div class="muted small">ภาคเรียน ' + esc(semLabel(S.sem)) + '</div><h2 style="margin:2px 0 6px">สวัสดี ' + esc(S.me.name) + '</h2>' +
     '<div class="row"><b style="font-size:28px">' + pct + '%</b><span class="muted">ลงตารางแล้ว ' + done + ' / ' + need + ' คาบ · ' + S.plans.length + ' รายการในแผนการเรียน</span></div>' +
-    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div></div></div>' + planAlertHtml(planCheck()) +
+    '<div class="bar" style="margin-top:8px"><i style="width:' + pct + '%"></i></div></div></div>' + planAlertHtml(pc) +
+    orbitHtml(D, pct, pc) +
     '<div class="grid4">' + stat('🏫', D.Departments.length, 'แผนกวิชา') + stat('🧑‍🏫', D.Teachers.length, 'ครูผู้สอน') + stat('👩‍🎓', D.Groups.length, 'กลุ่มเรียน') +
     stat('📘', D.Courses.length, 'รายวิชา') + stat('🚪', D.Rooms.length, 'ห้องเรียน') + '</div>' +
     '<h3 class="sec-title">ทางลัด</h3><div class="tiles">' + tiles.map(function (t) {
@@ -848,7 +885,114 @@ VIEWS.dashboard = function (el) {
     }).join('') + '</div>' +
     '<div class="card" style="margin-top:16px"><h3>หน้าเผยแพร่สำหรับครูและนักเรียน</h3><p class="small muted" style="margin:0 0 8px">ส่งลิงก์นี้ให้ครู/นักเรียนดูตารางได้โดยไม่ต้องเข้าระบบ</p>' +
     '<div class="row"><input readonly value="' + esc(S.url) + '?page=public" onclick="this.select()" class="grow"><a class="btn pri" href="?page=public" target="_blank">เปิด ↗</a></div></div>';
+  startOrbit($('.orbit', el));
 };
+
+/* ===== Dashboard วงโคจร: ดาวแต่ละดวงคือข้อมูลหนึ่งชุด กดเพื่อไปหน้านั้น (ถ้ามีสิทธิ์) ===== */
+function orbitHtml(D, pct, pc) {
+  var issues = pc.total || 0;
+  /* [หน้า, สิทธิ์, ชื่อ, ค่า, หน่วย, สี, วง(0-1), มุมเริ่ม, ขนาด, ดาวบริวาร] */
+  var P = [
+    ['t-Teachers', 'curriculum', 'ครูผู้สอน', D.Teachers.length, 'คน', 'cyan', .3, 200, 30, 5],
+    ['t-Groups', 'curriculum', 'กลุ่มเรียน', D.Groups.length, 'กลุ่มเรียน', 'violet', .3, 20, 26, 0],
+    ['t-Departments', 'curriculum', 'แผนกวิชา', D.Departments.length, 'แผนก', 'green', .46, 120, 22, 0],
+    ['t-Courses', 'curriculum', 'รายวิชา', D.Courses.length, 'วิชา', 'purple', .46, 300, 40, 0],
+    ['plans', 'dept', 'แผนการเรียน', S.plans.length, 'รายการ', 'blue', .63, 60, 24, 0],
+    ['schedule', 'dept', 'จัดตารางเรียน', pct + '%', 'ลงตารางแล้ว', 'teal', .63, 240, 28, 3],
+    ['t-Rooms', 'curriculum', 'ห้องเรียน', D.Rooms.length, 'ห้อง', 'pink', .8, 150, 20, 0],
+    ['reports', 'teacher', 'รายงาน', '', 'พิมพ์ตาราง', 'indigo', .8, 330, 26, 0],
+    ['ot-claims', 'teacher', 'ค่าสอนเกินภาระงาน', '', 'เลือกชั่วโมงเบิก', 'gold', 1, 40, 32, 1],
+    ['plancheck', 'teacher', 'ตรวจสอบแผน', issues ? issues + ' วิชา' : 'ครบ', issues ? 'ต้องแก้ไข' : 'ตามแผนการเรียน', issues ? 'red' : 'green', 1, 215, 24, 0]
+  ];
+  var rings = [.3, .46, .63, .8, .9, 1].map(function (r) { return '<i class="orb-ring' + (r === .9 ? ' sat' : '') + '" data-r="' + r + '"></i>'; }).join('');
+  var stars = ''; for (var i = 0; i < 46; i++) stars += '<i class="orb-star' + (i % 9 === 0 ? ' big' : '') + '" style="left:' + ((i * 37.3) % 100).toFixed(1) + '%;top:' + ((i * 61.7 + 13) % 100).toFixed(1) + '%;animation-delay:' + (i % 7) * .6 + 's"></i>';
+  var planets = P.map(function (p) {
+    var tag = can(p[1]) ? 'a href="#' + p[0] + '"' : 'div', end = can(p[1]) ? 'a' : 'div', moons = '';
+    for (var m = 0; m < p[9]; m++) { var sec = 6 + m % 3 * 2; moons += '<i class="orb-moon" style="--s:' + sec + 's;animation-delay:-' + (sec * m / p[9]).toFixed(2) + 's"></i>'; }
+    return '<' + tag + ' class="orb-planet c-' + p[5] + '" data-r="' + p[6] + '" data-a="' + p[7] + '" style="--z:' + p[8] + 'px" title="' + esc(p[2]) + '">' +
+      '<span class="orb-ball">' + (p[9] > 2 ? '<i class="orb-belt"></i>' : '') + moons + '</span>' +
+      '<b>' + esc(p[2]) + '</b><small>' + esc((p[3] === '' ? '' : p[3] + ' ') + p[4]) + '</small></' + end + '>';
+  }).join('');
+  var paused = store('tt_orbit_paused') === '1';
+  return '<div class="card orbit-card"><div class="orbit-head"><b>Overview Dashboard</b><span class="grow"></span>' +
+    '<button type="button" class="orb-pill orb-online" title="ผู้ใช้ที่ออนไลน์อยู่ขณะนี้"><i class="orb-dot"></i><span>ออนไลน์ …</span></button><div class="orb-pop" hidden></div><button class="btn sm orb-toggle">' + (paused ? 'เล่น' : 'หยุด') + '</button></div>' +
+    '<div class="orbit' + (paused ? ' paused' : '') + '"><div class="orb-neb n1"></div><div class="orb-neb n2"></div><div class="orb-neb n3"></div>' + stars + rings +
+    '<div class="orb-sun"><span class="orb-rays"></span><img src="assets/college-seal.png" alt="ตราวิทยาลัย"></div>' + planets + '</div></div>';
+}
+function startOrbit(root) {
+  if (!root) return;
+  var planets = $$('.orb-planet', root).map(function (p) { return { el: p, r: +p.dataset.r, a: +p.dataset.a * Math.PI / 180 }; });
+  var rings = $$('.orb-ring', root), W = 0, H = 0, last = 0, t = 0;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function size() {
+    W = root.clientWidth; H = root.clientHeight;
+    rings.forEach(function (g) { var a = axes(+g.dataset.r); g.style.width = a[0] * 2 + 'px'; g.style.height = a[1] * 2 + 'px'; });
+  }
+  function axes(r) { var a = r * (W / 2 - (W < 600 ? 40 : 70)); return [a, Math.min(a * (W < 600 ? 1.1 : .4), r * (H / 2 - 46))]; }
+  function place() {
+    planets.forEach(function (p) {
+      var ax = axes(p.r), ang = p.a + t * (0.16 / Math.pow(p.r + .2, 1.5)), s = Math.sin(ang);
+      var x = W / 2 + ax[0] * Math.cos(ang), y = H / 2 + ax[1] * s, k = .8 + .25 * (s + 1) / 2;
+      p.el.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px) translate(-50%,calc(var(--z) / -2)) scale(' + k.toFixed(3) + ')';
+      p.el.style.zIndex = s > 0 ? 60 + Math.round(s * 30) : 40 + Math.round(s * 30);
+    });
+  }
+  function frame(now) {
+    if (!document.body.contains(root)) { window.removeEventListener('resize', onR); return; }
+    if (last && !root.classList.contains('paused')) t += Math.min(64, now - last) / 1000;
+    last = now; place(); requestAnimationFrame(frame);
+  }
+  function onR() { size(); place(); }
+  window.addEventListener('resize', onR);
+  if (reduce && store('tt_orbit_paused') === null) root.classList.add('paused');
+  var btn = root.parentNode.querySelector('.orb-toggle');
+  btn.textContent = root.classList.contains('paused') ? 'เล่น' : 'หยุด';
+  btn.onclick = function () { var p = root.classList.toggle('paused'); btn.textContent = p ? 'เล่น' : 'หยุด'; store('tt_orbit_paused', p ? '1' : '0'); };
+  /* ดาวเทียมสีเขียว = ผู้ใช้ที่ออนไลน์ หนึ่งดวงต่อหนึ่งคน โคจรวง .9 */
+  root._setSats = function (list) {
+    planets = planets.filter(function (p) { if (p.sat) p.el.remove(); return !p.sat; });
+    list.slice(0, 30).forEach(function (u, i, all) {
+      var el = document.createElement('div');
+      el.className = 'orb-sat'; el.tabIndex = 0; el.style.setProperty('--z', '18px');
+      el.setAttribute('data-tip', u.label); el.setAttribute('aria-label', u.label);
+      el.innerHTML = '<span class="orb-sat-ball">' + esc(u.ini) + '</span>';
+      root.appendChild(el);
+      planets.push({ el: el, r: .9, a: Math.PI * (.75 + 2 * i / all.length), sat: 1 });
+    });
+    place();
+  };
+  size(); place(); requestAnimationFrame(frame);
+  onlineWatch(root);
+}
+/* ผู้ใช้ออนไลน์: ถามเซิร์ฟเวอร์ทุก 60 วินาทีขณะเปิดหน้านี้ (คำขอนี้นับเป็นสัญญาณว่าเราออนไลน์ด้วย) ไม่แสดงตัวโหลด */
+function onlineWatch(root) {
+  var card = root.parentNode, pill = $('.orb-online', card), pop = $('.orb-pop', card), data = null, timer = null;
+  function ini(n) { return String(n || '?').replace(/^(นาย|นางสาว|นาง|ว่าที่\s*ร(้อย)?\.?\s*[ตทอ]\.?|ว่าที่ร้อยตรี|ดร\.)\s*/, '').slice(0, 1); }
+  function ago(sec) { return sec < 60 ? 'เมื่อสักครู่' : Math.round(sec / 60) + ' นาทีที่แล้ว'; }
+  function draw() {
+    if (!data) return;
+    $('span', pill).textContent = 'ออนไลน์ ' + data.count + ' คน';
+    var sats = data.users ? data.users.map(function (u) { return { ini: ini(u.name), label: u.name + ' · ออนไลน์อยู่' }; })
+      : Array.apply(null, Array(data.count)).map(function () { return { ini: '', label: 'ผู้ใช้งาน · ออนไลน์อยู่' }; });
+    if (root._setSats) root._setSats(sats);
+    if (!data.users) { pop.innerHTML = '<div class="small muted">มีผู้ใช้งานอยู่ในระบบ ' + data.count + ' คน</div>'; return; }
+    pop.innerHTML = '<b class="small">ผู้ใช้ที่ออนไลน์ (' + data.count + ')</b>' + data.users.map(function (u) {
+      var me = S.me && String(u.id) === String(S.me.id);
+      return '<div class="orb-u"><span class="av">' + esc(ini(u.name)) + '</span><span class="grow">' + esc(u.name) + (me ? ' <span class="muted">(คุณ)</span>' : '') +
+        '<small class="muted">' + esc(ROLE_LABELS[u.role] || u.role) + ' · ' + ago(Math.max(0, data.now - u.t)) + '</small></span><i class="orb-dot"></i></div>';
+    }).join('');
+  }
+  function tick() {
+    if (!document.body.contains(root)) { clearInterval(timer); document.removeEventListener('visibilitychange', vis); return; }
+    if (document.hidden || !S.token) return;
+    google.script.run.withSuccessHandler(function (r) { data = r; draw(); }).withFailureHandler(function () {}).onlineUsers(S.token);
+  }
+  function vis() { if (!document.hidden) tick(); }
+  pill.onclick = function (e) { e.stopPropagation(); pop.hidden = !pop.hidden; };
+  card.addEventListener('click', function (e) { if (!pop.hidden && !pop.contains(e.target)) pop.hidden = true; });
+  document.addEventListener('visibilitychange', vis);
+  timer = setInterval(tick, 60000); tick();
+}
 function stat(ic, n, l) { return '<div class="card stat-card"><span class="si">' + ic + '</span><div><div class="stat">' + n + '</div><div class="stat-l">' + l + '</div></div></div>'; }
 
 /* ===================== จัดตารางเรียน ===================== */
@@ -2461,6 +2605,9 @@ VIEWS.settings = function (el) {
   el.innerHTML = '<div class="card"><h3>ข้อมูลวิทยาลัย</h3>' + f('college_name', 'ชื่อวิทยาลัย (ภาษาไทย)') + f('college_name_en', 'ชื่อวิทยาลัย (ภาษาอังกฤษ)') +
     f('site_url', 'URL ของระบบ (เช่น https://timetable.example.ac.th/tabhub/)') +
     '<p class="small muted">ใช้สร้างลิงก์หน้าเผยแพร่และลิงก์ที่ส่งให้ครูและนักเรียน เว้นว่างไว้ให้ระบบใช้ที่อยู่ที่เปิดอยู่ตอนนั้น ตอนนี้คือ ' + esc(S.url) + ' การติดตั้งเว็บแอปบนมือถือแบบเต็มรูปแบบต้องใช้ https://</p>' +
+    '<h3 style="margin-top:20px">เข้าสู่ระบบด้วย Google</h3>' + f('google_client_id', 'Google OAuth Client ID (เว้นว่าง = ไม่แสดงปุ่ม Google)') +
+    f('google_domain', 'โดเมนอีเมลที่อนุญาต (เว้นว่าง = ใช้ได้ทั้งอีเมลองค์กรและอีเมลภายนอก เช่น Gmail · หรือระบุหลายโดเมนคั่นด้วย , เช่น pticec.ac.th, gmail.com)') +
+    '<p class="small muted">สร้าง Client ID ชนิด Web application ที่ Google Cloud Console &gt; APIs &amp; Services &gt; Credentials แล้วใส่ ' + esc(location.origin) + ' ใน Authorized JavaScript origins · ผู้ใช้เข้าได้เมื่ออีเมล Google ตรงกับอีเมลในโปรไฟล์หรือในเมนูผู้ใช้งาน (ระบบไม่สร้างบัญชีใหม่ให้)</p>' +
     '<h3 style="margin-top:20px">ผู้ลงนามในรายงาน</h3>' + fs('signer_curriculum', 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + fs('signer_deputy', 'รองผู้อำนวยการฝ่ายวิชาการ') +
     fs('signer_finance', 'หัวหน้างานการเงิน (ผู้รับรองใบเบิก)') + fs('signer_admin_deputy', 'รองผู้อำนวยการฝ่ายบริหารทรัพยากร (ผู้รับรองใบเบิก)') + fs('signer_plan_deputy', 'รองผู้อำนวยการฝ่ายแผนงานและความร่วมมือ') + fs('signer_student_deputy', 'รองผู้อำนวยการฝ่ายพัฒนากิจการนักเรียนนักศึกษา') + fs('signer_dvt', 'หัวหน้างานอาชีวศึกษาระบบทวิภาคี (รายงานการนิเทศ)') + fs('signer_director', 'ผู้อำนวยการวิทยาลัย') +
     '<p class="small muted">หัวหน้าแผนกวิชา: ระบบดึงจากครูที่ติ๊ก "หัวหน้าแผนก" ในเมนูครูผู้สอน</p>' +
@@ -2535,7 +2682,7 @@ function appInit() {
   google.script.run.withSuccessHandler(function (u) {
     S.url = u;
     google.script.run.withSuccessHandler(function (pub) {
-      S.settings.college_name = pub.college_name;
+      S.settings.college_name = pub.college_name; S.settings.google_client_id = pub.google_client_id || '';
       var t = store('tt_token');
       if (t) { S.token = t; start(); } else renderLogin();
     }).withFailureHandler(function () { var t = store('tt_token'); if (t) { S.token = t; start(); } else renderLogin(); }).getCollegeName();

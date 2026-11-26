@@ -19,7 +19,7 @@ require_once __DIR__ . '/api_followup.php';
 
 // เรียกจากเว็บได้เฉพาะรายการนี้เท่านั้น
 const API_ALLOW = [
-  'login', 'logout', 'getCollegeName', 'getWebAppUrl', 'getPublicData',
+  'login', 'googleLogin', 'logout', 'onlineUsers', 'getCollegeName', 'getWebAppUrl', 'getPublicData',
   'changePassword', 'profileGet', 'profileSave', 'listUsers', 'saveUser', 'deleteUser', 'bulkCreateTeacherUsers',
   'bootstrap', 'listTable', 'saveRow', 'deleteRow', 'bulkImport', 'saveSettings', 'copyPlans',
   'getSchedule', 'placeSession', 'removeSession', 'toggleLock', 'checkPlacement', 'runAutoSchedule', 'clearSchedule', 'getActivityLog',
@@ -182,7 +182,7 @@ function handle_manifest(string $base): void {
  * เพราะมีข้อมูลส่วนบุคคล และตารางที่เห็นต้องเป็นค่าล่าสุดเสมอ
  */
 function handle_service_worker(string $base): void {
-  $cache = json_encode('tabhub-' . APP_VERSION);
+  $cache = json_encode('tabhub-' . APP_VERSION . '-a2'); // เปลี่ยนท้ายเมื่อแทนไฟล์ใน assets เพื่อให้เครื่องผู้ใช้โหลดใหม่
   $assets = json_encode(array_map(fn($f) => $base . '/assets/' . $f, ['bootstrap.min.css', 'bootstrap.bundle.min.js', 'jquery.min.js', 'college-seal.png', 'icon-192.png', 'favicon.png']));
   $offline = json_encode('<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ไม่ได้เชื่อมต่อ</title>'
     . '<body style="font-family:sans-serif;text-align:center;padding:15vh 24px;color:#182430"><img src="' . $base . '/assets/icon-192.png" width="72" height="72" alt=""><h2>ไม่ได้เชื่อมต่อเครือข่าย</h2><p>ตารางต้องดึงข้อมูลล่าสุดจากระบบ กรุณาเชื่อมต่อแล้วลองใหม่</p><button onclick="location.reload()" style="padding:10px 18px">ลองอีกครั้ง</button></body></html>', JSON_UNESCAPED_UNICODE);

@@ -66,6 +66,7 @@ function auth_user($token, ?string $need = null): array {
   $u = session_user($users[$i]); // สิทธิ์และแผนกปัจจุบัน ไม่ใช้สิทธิ์เก่าจาก token
   if (!isset(USER_ROLES[$u['role'] ?? ''])) throw new Exception('ไม่มีสิทธิ์ทำรายการนี้');
   kvPut('cache:tok_' . $token, json_encode($u, JSON_UNESCAPED_UNICODE), 21600);
+  presence_touch($u);
   // หัวหน้าแผนกวิชาหลายแผนก: สลับแผนกที่ทำงานอยู่ได้ (เลือกไว้ต่อ token)
   $opts = user_dept_options($u);
   if (count($opts) > 1) {
@@ -100,15 +101,85 @@ function api_login($username = '', $password = '') {
     $users[$idx]['pass_hash'] = hash_password(pw_text($password));
     writeTable('users', $users);
   }
+  return login_session($u, 'login');
+}
+
+function login_session(array $u, string $how): array {
   $token = uuid();
   if (!isset(USER_ROLES[$u['role'] ?? ''])) throw new Exception('บัญชีนี้ยังไม่ได้กำหนดสิทธิ์ที่ถูกต้อง กรุณาติดต่อผู้ดูแลระบบ');
   $info = session_user($u);
   kvPut('cache:tok_' . $token, json_encode($info, JSON_UNESCAPED_UNICODE), 21600);
-  log_action($info, 'login', '');
+  log_action($info, $how, '');
   return ['token' => $token, 'user' => $info];
 }
 
-function api_logout($token = '') { if (is_string($token)) { kvDel('cache:tok_' . $token); kvDel('cache:actdept_' . $token); } return true; }
+// ======================= เข้าสู่ระบบด้วย Google =======================
+/** ตรวจ ID token จาก Google Identity Services กับ Google โดยตรง แล้วเข้าบัญชีที่อีเมลตรงกัน
+ *  ไม่สร้างบัญชีใหม่ ผู้ใช้ต้องมีบัญชีและกรอกอีเมลนี้ไว้ในโปรไฟล์ (หรือผู้ดูแลกรอกให้) ก่อน */
+function api_googleLogin($credential = '') {
+  $st = readSettings();
+  $clientId = trim((string)($st['google_client_id'] ?? ''));
+  if ($clientId === '') throw new Exception('ยังไม่ได้เปิดใช้การเข้าสู่ระบบด้วย Google');
+  $credential = str($credential);
+  if ($credential === '' || strlen($credential) > 4096 || !preg_match('/^[\w-]+\.[\w-]+\.[\w-]+$/', $credential)) throw new Exception('ข้อมูลจาก Google ไม่ถูกต้อง');
+  $ctx = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 15, 'ignore_errors' => true, 'header' => "Accept: application/json\r\nUser-Agent: tabhub\r\n"]]);
+  $body = @file_get_contents('https://oauth2.googleapis.com/tokeninfo?id_token=' . rawurlencode($credential), false, $ctx);
+  $code = preg_match('/\s(\d{3})\s?/', $http_response_header[0] ?? '', $m) ? (int)$m[1] : 0;
+  if ($body === false || $code === 0) throw new Exception('เชื่อมต่อ Google ไม่ได้ กรุณาลองใหม่');
+  $t = json_decode((string)$body, true);
+  if ($code !== 200 || !is_array($t)) throw new Exception('การยืนยันตัวตนกับ Google ไม่สำเร็จ กรุณาลองใหม่');
+  if (($t['aud'] ?? '') !== $clientId || !in_array($t['iss'] ?? '', ['accounts.google.com', 'https://accounts.google.com'], true) || (int)($t['exp'] ?? 0) < time()) throw new Exception('การยืนยันตัวตนกับ Google ไม่สำเร็จ กรุณาลองใหม่');
+  $email = strtolower(trim((string)($t['email'] ?? '')));
+  if ($email === '' || !in_array($t['email_verified'] ?? '', [true, 'true'], true)) throw new Exception('บัญชี Google นี้ยังไม่ได้ยืนยันอีเมล');
+  // เว้นว่าง = รับทุกอีเมล (ในและนอกองค์กร) หรือระบุหลายโดเมนคั่นด้วย , เช่น pticec.ac.th, gmail.com
+  $domains = array_values(array_filter(array_map(fn($d) => strtolower(trim($d, " @\t")), preg_split('/[,\s]+/', (string)($st['google_domain'] ?? '')))));
+  if ($domains && !in_array(substr(strrchr($email, '@'), 1), $domains, true)) throw new Exception('ใช้ได้เฉพาะอีเมล @' . implode(', @', $domains));
+  $found = [];
+  foreach (readTable('users') as $x) {
+    if (strtolower(trim((string)($x['email'] ?? ''))) === $email && (string)($x['active'] ?? '') !== 'false' && ($x['active'] ?? true) !== false) $found[] = $x;
+  }
+  if (!$found) throw new Exception('ไม่พบบัญชีที่ใช้อีเมล ' . $email . ' — เข้าระบบด้วยชื่อผู้ใช้แล้วเพิ่มอีเมลนี้ในโปรไฟล์ หรือติดต่อผู้ดูแลระบบ');
+  if (count($found) > 1) throw new Exception('อีเมล ' . $email . ' ผูกกับหลายบัญชี กรุณาติดต่อผู้ดูแลระบบ');
+  return login_session($found[0], 'googleLogin');
+}
+
+/** อีเมลใช้เข้าสู่ระบบด้วย Google จึงห้ามซ้ำกับบัญชีอื่น */
+function assert_email_unique(array $users, string $email, string $selfId): void {
+  $e = strtolower(trim($email));
+  if ($e === '') return;
+  foreach ($users as $x) if ((string)$x['id'] !== $selfId && strtolower(trim((string)($x['email'] ?? ''))) === $e) throw new Exception('อีเมลนี้ถูกใช้กับบัญชีอื่นแล้ว');
+}
+
+function api_logout($token = '') {
+  if (is_string($token) && $token !== '') {
+    $u = json_decode((string)(kvGet('cache:tok_' . $token) ?? ''), true);
+    if (is_array($u) && isset($u['id'])) kvDel('cache:online_' . $u['id']);
+    kvDel('cache:tok_' . $token); kvDel('cache:actdept_' . $token);
+  }
+  return true;
+}
+
+// ======================= ผู้ใช้ที่ออนไลน์ =======================
+/** ถือว่าออนไลน์ถ้ามีคำขอเข้ามาภายใน ONLINE_TTL วินาที หน้าเว็บส่งสัญญาณทุก 60 วินาทีขณะเปิดอยู่ */
+const ONLINE_TTL = 150;
+function presence_touch(array $u): void {
+  kvPut('cache:online_' . $u['id'], json_encode(['name' => $u['name'] ?? '', 'role' => $u['role'] ?? '', 't' => time()], JSON_UNESCAPED_UNICODE), ONLINE_TTL);
+}
+/** จำนวนผู้ใช้ที่ออนไลน์ รายชื่อเห็นเฉพาะผู้ดูแลระบบ งานพัฒนาหลักสูตรฯ และผู้บริหาร */
+function api_onlineUsers($token = '') {
+  $me = auth_user($token);
+  $st = db()->prepare("SELECT k, v FROM `_kv` WHERE k LIKE 'cache:online\_%' AND exp >= ?");
+  $st->execute([ms_now()]);
+  $list = [];
+  foreach ($st->fetchAll() as $r) {
+    $x = json_decode((string)$r['v'], true);
+    if (!is_array($x)) continue;
+    $list[] = ['id' => substr($r['k'], 13), 'name' => (string)($x['name'] ?? ''), 'role' => (string)($x['role'] ?? ''), 't' => (int)($x['t'] ?? 0)];
+  }
+  usort($list, fn($a, $b) => $b['t'] <=> $a['t']);
+  $seeNames = in_array($me['base_role'], ['admin', 'curriculum', 'executive'], true);
+  return ['count' => count($list), 'users' => $seeNames ? $list : null, 'now' => time()];
+}
 
 /** แผนกที่ผู้ใช้ระดับแผนกทำงานได้: แผนกของบัญชี + แผนกที่ครูที่ผูกไว้เป็นหัวหน้าแผนกวิชาเพิ่มเติม (head_dept_ids) */
 function user_dept_options(array $u): array {
@@ -131,7 +202,7 @@ function api_setActiveDept($token = '', $deptId = '') {
   return true;
 }
 
-function api_getCollegeName() { return ['college_name' => readSettings()['college_name'] ?? '']; }
+function api_getCollegeName() { $st = readSettings(); return ['college_name' => $st['college_name'] ?? '', 'google_client_id' => trim((string)($st['google_client_id'] ?? ''))]; }
 function api_getWebAppUrl() { return $GLOBALS['REQ_URL'] ?? ''; }
 
 function api_changePassword($token = '', $oldPw = '', $newPw = '') {
@@ -198,6 +269,7 @@ function api_profileSave($token = '', $name = '', $email = '', $avatar = null, $
     $users = readTable('users');
     $i = find_row($users, $me['id']);
     if ($i === null) throw new Exception('ไม่พบบัญชีผู้ใช้');
+    assert_email_unique($users, $email, (string)$me['id']);
     $users[$i]['name'] = $name; $users[$i]['email'] = $email;
     if ($uri !== null) $users[$i]['avatar'] = $uri;
     writeTable('users', $users);
@@ -295,6 +367,7 @@ function api_saveUser($token = '', $data = []) {
       if ($u['role'] === 'teacher') $u['department_id'] = $teacher['department_id'];
     }
     $u['email'] = js_true($data['email'] ?? '') ? $data['email'] : ($u['email'] ?? '');
+    assert_email_unique($users, (string)$u['email'], (string)$u['id']);
     $active = $data['active'] ?? true;
     $u['active'] = !($active === false || $active === 'false');
     if (js_true($data['password'] ?? '')) {

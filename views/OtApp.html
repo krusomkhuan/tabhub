@@ -162,7 +162,7 @@ function otSignatureName(name) {
 }
 
 /** แบบฟอร์มใบเบิกสำหรับพิมพ์ (A4 แนวตั้ง) ใช้ผลคำนวณชุดเดียวกับหน้าจอเลือกชั่วโมง
- *  หน้า 1 = แบบสรุปค่าสอนพิเศษและค่าตอบแทน (ทั้งรอบ) ต่อด้วยใบเบิกเงินค่าสอนพิเศษ สัปดาห์ที่ 1…n สัปดาห์ละหน้า */
+ *  หน้าแรก = แบบสรุปค่าสอนพิเศษและค่าตอบแทน (ทั้งรอบ) ต่อด้วยใบเบิกเงินค่าสอนพิเศษ สัปดาห์ที่ 1…n สัปดาห์ละหน้า จัดเป็นชุดแยก ปวช. / ปวส. */
 function claimPrintHtml(d, sch, evaluated) {
   var st = S.settings, t = d.teacher, college = st.college_name || '';
   var sem = IDX.Semesters[d.round.semester_id] || IDX.Semesters[S.sem] || {};
@@ -197,25 +197,33 @@ function claimPrintHtml(d, sch, evaluated) {
   var LEVEL_FULL = { vc: 'ประกาศนียบัตรวิชาชีพ (ปวช.)', vs: 'ประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)', bd: 'ปริญญาตรี' };
 
   // ---------- แบบสรุป (ทั้งรอบ) ----------
-  var paid = {}, phHours = 0, phAmount = 0, total = 0, courses = {}, order = [];
-  Ot.LEVELS.forEach(function (l) { paid[l] = 0; });
+  // แยกแบบสรุประดับละหน้า เพราะ ปวช. และ ปวส. เบิกจ่ายคนละหมวดเงิน (ระดับที่ไม่มียอดเบิกไม่พิมพ์)
+  var sumOf = {};
+  Ot.LEVELS.forEach(function (l) { sumOf[l] = { paid: 0, phHours: 0, phAmount: 0, total: 0, courses: {}, order: [] }; });
   evaluated.forEach(function (x) {
     var r = x.result, w = x.week;
-    total += Number(r.amount) || 0; phAmount += Number(r.perHeadAmount) || 0;
-    Ot.LEVELS.forEach(function (l) { paid[l] += Number(r.paid[l]) || 0; phHours += Number((r.byLevel[l] || {}).perhead) || 0; });
+    Ot.LEVELS.forEach(function (l) {
+      var v = (r.levels || {})[l], s = sumOf[l];
+      if (!v) return;
+      s.paid += Number(r.paid[l]) || 0; s.phHours += Number((r.byLevel[l] || {}).perhead) || 0; s.phAmount += v.perhead; s.total += v.amount;
+    });
     w.items.forEach(function (it) {
       if ((OT.sel[w.index] || {})[it.key] !== 'C' || !valid(it) || it.no_claim) return;
-      var c = courses[it.course_id];
-      if (!c) { c = courses[it.course_id] = { theory: 0, practice: 0 }; order.push(it.course_id); }
+      var s = sumOf[it.level], c = s.courses[it.course_id];
+      if (!c) { c = s.courses[it.course_id] = { theory: 0, practice: 0 }; s.order.push(it.course_id); }
       c[it.kind === 'practice' ? 'practice' : 'theory']++;
     });
   });
-  var levelsUsed = Ot.LEVELS.filter(function (l) { return paid[l] || (l !== 'bd' && sch && sch.levels[l] && sch.levels[l].enabled); });
-  var courseHours = order.reduce(function (a, id) { return a + courses[id].theory + courses[id].practice; }, 0);
-  var paidHours = Ot.LEVELS.reduce(function (a, l) { return a + paid[l]; }, 0) + phHours;
+  var sumLevels = Ot.LEVELS.filter(function (l) { return sumOf[l].order.length; });
+  // ยังไม่เลือกชั่วโมงเบิกเลย: แสดงแบบสรุปเปล่าของระดับที่แบบการเบิกเปิดไว้
+  if (!sumLevels.length) sumLevels = Ot.LEVELS.filter(function (l) { return l !== 'bd' && sch && sch.levels[l] && sch.levels[l].enabled; });
+  if (!sumLevels.length) sumLevels = ['vc'];
 
-  var summary = '<div class="otf-page otf-summary">' + draftBox +
-    '<h2>แบบสรุปค่าสอนพิเศษและค่าตอบแทน</h2><h2>ประจำภาคเรียน ' + esc(semText) + '</h2>' +
+  var summaryPage = function (l) {
+    var s = sumOf[l], order = s.order, courses = s.courses, total = s.total;
+    var courseHours = order.reduce(function (a, id) { return a + courses[id].theory + courses[id].practice; }, 0), paidHours = s.paid + s.phHours;
+    return '<div class="otf-page otf-summary" data-sheet="แบบสรุป ' + esc(LV[l]) + '">' + draftBox +
+    '<h2>แบบสรุปค่าสอนพิเศษและค่าตอบแทน</h2><h2>ระดับ' + LEVEL_FULL[l] + ' ประจำภาคเรียน ' + esc(semText) + '</h2>' +
     '<p>เรียน &nbsp;ผู้อำนวยการ' + esc(college) + '</p>' +
     '<p class="otf-ind">ข้าพเจ้า ' + esc(t.name) + ' ตำแหน่ง ' + esc(t.position || '.........................') + ' แผนกวิชา' + esc(dept) + ' ขอเบิกค่าสอนพิเศษและค่าตอบแทน ตั้งแต่วันที่ ' + longDate(d.round.start_date) + ' ถึงวันที่ ' + longDate(d.round.end_date) +
     ' ในภาคเรียนที่ ' + esc(sem.term || '') + ' ปีการศึกษา ' + esc(sem.year || '') + ' ดังรายวิชาต่อไปนี้</p>' +
@@ -224,10 +232,9 @@ function claimPrintHtml(d, sch, evaluated) {
       return '<tr><td class="otf-lbl">' + (i ? '' : 'ในรายวิชา') + '</td><td>' + esc(co.name) + '</td><td>ทฤษฎี</td><td class="otf-n">' + c.theory + '</td><td>ชั่วโมง</td><td>ปฏิบัติ</td><td class="otf-n">' + c.practice + '</td><td>ชั่วโมง</td></tr>';
     }).join('') : '<tr><td class="otf-lbl">ในรายวิชา</td><td colspan="7">-</td></tr>') +
     '<tr><td></td><td colspan="5" class="text-end">รวมจำนวนเบิก</td><td class="otf-n">' + courseHours + '</td><td>ชั่วโมง</td></tr></table>' +
-    '<table class="otf-list">' + levelsUsed.map(function (l) {
-      return '<tr><td>เบิกระดับ ' + LEVEL_FULL[l] + ' จำนวน</td><td class="otf-n">' + num(paid[l]) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท =</td><td class="otf-n">' + money(paid[l] * rate(l)) + '</td><td>บาท</td></tr>';
-    }).join('') +
-    (phHours ? '<tr><td>เบิกรายหัว จำนวน</td><td class="otf-n">' + phHours + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(phAmount) + '</td><td>บาท</td></tr>' : '') +
+    '<table class="otf-list">' +
+    '<tr><td>เบิกระดับ ' + LEVEL_FULL[l] + ' จำนวน</td><td class="otf-n">' + num(s.paid) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท =</td><td class="otf-n">' + money(s.paid * rate(l)) + '</td><td>บาท</td></tr>' +
+    (s.phHours ? '<tr><td>เบิกรายหัว จำนวน</td><td class="otf-n">' + s.phHours + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(s.phAmount) + '</td><td>บาท</td></tr>' : '') +
     '<tr class="otf-bold"><td colspan="5">รวมเป็นเงิน (' + esc(Ot.bahtText(total)) + ')</td><td class="otf-n">' + money(total) + '</td><td>บาท</td></tr></table>' +
     (paidHours !== courseHours ? '<p class="otf-note">หมายเหตุ: ชั่วโมงที่จ่ายจริง ' + paidHours + ' ชั่วโมง (ตัดตามเพดาน/กติกาของแบบการเบิก)</p>' : '') +
     '<div class="otf-right">' + sign(t.name, '', 'ผู้ขอเบิก') + dateLine + '</div>' +
@@ -242,14 +249,16 @@ function claimPrintHtml(d, sch, evaluated) {
     '<div class="receipt-committee">' + ['ประธานกรรมการตรวจ', 'กรรมการตรวจ'].map(function (role) {
       return '<div><span class="cv-sig"><span class="cv-sig-label">ลงชื่อ&nbsp;</span><span class="cv-sig-body">' + line + '<span class="cv-sig-under">(' + line + ')<br>' + role + '</span></span></span></div>';
     }).join('') + '</div></div>';
+  };
 
   // ---------- ใบเบิกรายสัปดาห์ ----------
   var days = String(st.days || '0,1,2,3,4').split(',').map(Number);
-  var weeks = evaluated.map(function (x) {
-    var w = x.week, r = x.result, sel = OT.sel[w.index] || {};
+  // แยกระดับเหมือนแบบสรุป: แสดงเฉพาะคาบ ภาระ และยอดเบิกของระดับนั้น
+  var weekPages = function (l) { return evaluated.map(function (x) {
+    var w = x.week, r = x.result, sel = OT.sel[w.index] || {}, lv = (r.levels || {})[l] || { hours: 0, amount: 0, perhead: 0 };
     // 1) คาบติดกันของวิชา/กลุ่มเดียวกันในวันเดียวกัน = 1 ช่วง
     var cmp = function (a, b) { return a < b ? -1 : a > b ? 1 : 0; };
-    var items = w.items.slice().sort(function (a, b) { return cmp(a.date, b.date) || cmp(String(a.course_id), String(b.course_id)) || cmp(String(a.group_id), String(b.group_id)) || cmp(a.sub, b.sub) || a.period - b.period; });
+    var items = w.items.filter(function (it) { return it.level === l; }).sort(function (a, b) { return cmp(a.date, b.date) || cmp(String(a.course_id), String(b.course_id)) || cmp(String(a.group_id), String(b.group_id)) || cmp(a.sub, b.sub) || a.period - b.period; });
     var runs = [];
     items.forEach(function (it) {
       var last = runs[runs.length - 1];
@@ -264,7 +273,7 @@ function claimPrintHtml(d, sch, evaluated) {
       row.groups = row.groups.concat(run.items[0].group_ids || [run.group_id]); row.students += Number(run.items[0].students) || 0; row.items = row.items.concat(run.items);
     });
     rows.sort(function (a, b) { return cmp(a.date, b.date) || a.from - b.from || cmp(String(a.course_id), String(b.course_id)); });
-    var sum = { vc: 0, vs: 0, claim: 0, money: 0 }, taughtLv = {}, byDate = {};
+    var sum = { vc: 0, vs: 0, claim: 0, money: 0 }, byDate = {};
     rows.forEach(function (row) { (byDate[row.date] = byDate[row.date] || []).push(row); });
     var body = w.dates.filter(function (date) { return days.indexOf(Ot.dow(Ot.parse(date))) >= 0 && byDate[date]; }).map(function (date) {
       var list = byDate[date];
@@ -273,7 +282,6 @@ function claimPrintHtml(d, sch, evaluated) {
         row.items.forEach(function (it) {
           var v = sel[it.key] || '';
           if (it.absent) { notes.push(it.absent); return; }
-          taughtLv[it.level] = true;
           if (it.blocked) notes.push('ห้ามเบิก: ' + it.blocked);
           if (v === 'L' && !it.blocked) load[it.level === 'vc' ? 'vc' : 'vs']++;
           if (v === 'C' && valid(it) && !it.no_claim) {
@@ -292,11 +300,12 @@ function claimPrintHtml(d, sch, evaluated) {
           '<td>' + num(load.vc) + '</td><td>' + num(load.vs) + '</td><td>' + num(claim) + '</td><td>' + (claim ? num(rt) : '-') + '</td><td>' + (claim ? num(amount) : '-') + '</td><td class="otf-small">' + esc(uniq.join(', ')) + '</td></tr>';
       }).join('');
     }).join('');
-    var mark = function (l) { return taughtLv[l] ? '√' : '&nbsp;&nbsp;&nbsp;'; };
-    var wLevels = Ot.LEVELS.filter(function (l) { return l !== 'bd' || r.paid.bd; });
-    var phH = Ot.LEVELS.reduce(function (a, l) { return a + ((r.byLevel[l] || {}).perhead || 0); }, 0);
-    return '<div class="otf-page otf-week">' + draftBox +
-      '<h2>ใบเบิกเงินค่าสอนพิเศษและค่าตอบแทน (หมวดค่าสอน)</h2><h2>ประจำภาคเรียนที่ ' + esc(semText) + '</h2>' +
+    var mark = function (k) { return k === l ? '√' : '&nbsp;&nbsp;&nbsp;'; };
+    // ความสูงตารางโดยประมาณ: แถวที่มีหลายกลุ่มสูงตามจำนวนกลุ่ม
+    var tall = rows.reduce(function (a, row) { return a + Math.max(1, row.groups.length); }, 0);
+    var wPaid = Number(r.paid[l]) || 0, phH = (r.byLevel[l] || {}).perhead || 0;
+    return '<div class="otf-page otf-week' + (rows.length > 14 || tall > 18 ? ' otf-long otf-xlong' : rows.length > 9 || tall > 12 ? ' otf-long' : '') + '" data-sheet="สัปดาห์ที่ ' + w.index + ' ' + esc(LV[l]) + '">' + draftBox +
+      '<h2>ใบเบิกเงินค่าสอนพิเศษและค่าตอบแทน (หมวดค่าสอน)</h2><h2>ระดับ' + LEVEL_FULL[l] + ' ประจำภาคเรียนที่ ' + esc(semText) + '</h2>' +
       '<div class="otf-row"><span>คำขอเบิก</span><span>สัปดาห์ที่ <b>' + w.index + '</b></span></div>' +
       '<p class="otf-ind">ข้าพเจ้า ' + esc(t.name) + ' ตำแหน่ง ' + esc(t.position || '') + ' ทำหน้าที่ ครูผู้สอนแผนกวิชา' + esc(dept) + ' สังกัด' + esc(college) +
       ' ขอยื่นคำร้องขอเบิก-จ่ายค่าสอนพิเศษและค่าตอบแทน (หมวดค่าสอนพิเศษรายคาบ / ชั่วโมง) ยื่นต่อ ผู้อำนวยการ' + esc(college) + ' ดังรายละเอียดต่อไปนี้</p>' +
@@ -310,16 +319,15 @@ function claimPrintHtml(d, sch, evaluated) {
       '<tr class="otf-bold"><td colspan="6">รวมคาบสอนทั้งหมด</td><td colspan="3">' + (sum.vc + sum.vs + sum.claim) + '</td><td></td><td>' + num(sum.money) + '</td><td></td></tr></tbody></table>' +
       '<div class="otf-right">' + sign(t.name, 'ตำแหน่ง ' + esc(t.position || '')) + '</div>' +
       '<p class="otf-ind">ข้าพเจ้า ขออนุมัติเบิก - จ่ายค่าสอนพิเศษและค่าตอบแทน</p>' +
-      '<table class="otf-list">' + wLevels.map(function (l) {
-        return '<tr><td>จำนวนชั่วโมงสอนที่ขอเบิก ' + LV[l] + '</td><td class="otf-n">' + num(r.paid[l]) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท รวมเป็นจำนวนเงินทั้งสิ้น</td><td class="otf-n">' + money((r.paid[l] || 0) * rate(l)) + '</td><td>บาท</td></tr>';
-      }).join('') +
-      (r.perHeadAmount ? '<tr><td>เบิกรายหัว</td><td class="otf-n">' + phH + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(r.perHeadAmount) + '</td><td>บาท</td></tr>' : '') +
-      '<tr class="otf-bold"><td colspan="5">(' + esc(Ot.bahtText(r.amount)) + ')</td><td class="otf-n">' + money(r.amount) + '</td><td>บาท</td></tr></table>' +
+      '<table class="otf-list"><tr><td>จำนวนชั่วโมงสอนที่ขอเบิก ' + LV[l] + '</td><td class="otf-n">' + num(wPaid) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท รวมเป็นจำนวนเงินทั้งสิ้น</td><td class="otf-n">' + money(wPaid * rate(l)) + '</td><td>บาท</td></tr>' +
+      (lv.perhead ? '<tr><td>เบิกรายหัว</td><td class="otf-n">' + phH + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(lv.perhead) + '</td><td>บาท</td></tr>' : '') +
+      '<tr class="otf-bold"><td colspan="5">(' + esc(Ot.bahtText(lv.amount)) + ')</td><td class="otf-n">' + money(lv.amount) + '</td><td>บาท</td></tr></table>' +
       '<p class="otf-ind">ได้ตรวจสอบแล้วรับรองว่าข้อมูลถูกต้อง และเป็นความจริง</p>' +
       '<div class="otf-two">' + sign(head && head.name, esc(Grid.deptHeadTitle(dept))) + sign(st.signer_curriculum, 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + '</div>' +
       '<div class="otf-one">' + sign(st.signer_deputy, 'รองผู้อำนวยการฝ่ายวิชาการ') + '</div></div>';
-  }).join('');
-  return '<section class="print-only ot-receipt ot-form">' + summary + weeks + '</section>';
+  }).join(''); };
+  // จัดเป็นชุดตามระดับ: แบบสรุป + ใบรายสัปดาห์ของ ปวช. ครบก่อน แล้วจึงชุด ปวส.
+  return '<section class="print-only ot-receipt ot-form">' + sumLevels.map(function (l) { return summaryPage(l) + weekPages(l); }).join('') + '</section>';
 }
 
 function renderClaim() {
@@ -337,7 +345,7 @@ function renderClaim() {
   var best = comp.filter(function (c) { return c.s.cap_method !== 'free'; }).sort(function (a, b) { return b.amt - a.amt; })[0];
   var total = { h: 0, a: 0, err: 0 }, evaluated = [];
   var weeksHtml = d.weeks.map(function (w) {
-    var r = weekEval(w) || { errors: [], warnings: [], byLevel: {}, amount: 0, claimHours: 0, paid: {} };
+    var r = weekEval(w) || { errors: [], warnings: [], byLevel: {}, levels: {}, amount: 0, claimHours: 0, paid: {} };
     total.h += r.claimHours; total.a += r.amount; total.err += r.errors.length;
     evaluated.push({ week: w, result: r });
     return weekHtml(w, r, canEdit);
@@ -389,7 +397,7 @@ function bindClaimForm(d) {
   if ($('#oFormX')) $('#oFormX').onclick = function () {
     var btn = this, list = pages();
     if (!list.length) return toast('ยังไม่มีแบบฟอร์ม', 1);
-    var names = Array.prototype.map.call(list, function (p, i) { return p.classList.contains('otf-summary') ? 'แบบสรุป' : 'สัปดาห์ที่ ' + ((d.weeks[i - 1] || {}).index || i); });
+    var names = Array.prototype.map.call(list, function (p, i) { return p.getAttribute('data-sheet') || 'หน้า ' + (i + 1); });
     btn.disabled = true;
     Office.toXlsx(list, { sheets: names }).then(function (blob) {
       Office.save(blob, Office.safeName('ใบเบิก ' + d.teacher.name + ' ' + thDate(d.round.start_date) + '-' + thDate(d.round.end_date)) + '.xlsx');
@@ -533,16 +541,44 @@ VIEWS['ot-subs'] = function (el) {
 // ใบขออนุญาตและรายงานต้องอ้างอิงรายการชุดเดียวกัน
 function subDocumentRows(rows, selected) {
   if (!selected) return [];
+  // หมายเหตุ (เลขที่คำสั่ง) พิมพ์เองทีละรายการ ไม่ใช้แยกชุด: ครูเดียวกัน เหตุผลเดียวกัน ที่ยังไม่รายงาน รวมเป็นใบเดียว
+  return subCandidateRows(rows, selected).filter(function (r) {
+    return String(r.reason || '') === String(selected.reason || '');
+  });
+}
+function subNote(r) { return String(r.note || '').replace(/\s+/g, ' ').trim(); }
+// รายการที่เลือกรวมในเอกสารเดียวกันได้: ครูเดิม ผู้สอน ประเภท รอบ และสถานะรายงานผลเดียวกัน
+function subCandidateRows(rows, selected) {
+  // สอนชดเชยที่รายงานผลแล้วเป็นชุดที่จบไปแล้ว ไม่รวมกับรายการใหม่ที่ยังไม่รายงาน แม้ครูและเหตุผลเดียวกัน (เช่น ไปราชการหลายครั้ง)
+  var reported = function (r) { return r.type === 'makeup' && String(r.report_done) === 'true'; };
   return rows.filter(function (r) {
-    return r.status !== 'cancelled' && r.status !== 'deleted' &&
+    return r.status !== 'cancelled' && r.status !== 'deleted' && reported(r) === reported(selected) &&
       r.type === selected.type && String(r.round_id || '') === String(selected.round_id || '') &&
       String(r.original_teacher_id) === String(selected.original_teacher_id) &&
-      String(r.teacher_id) === String(selected.teacher_id) &&
-      String(r.reason || '') === String(selected.reason || '') && String(r.note || '') === String(selected.note || '');
+      String(r.teacher_id) === String(selected.teacher_id);
   }).sort(function (a, b) {
     return String(a.original_date || '').localeCompare(String(b.original_date || '')) ||
       String(a.date || '').localeCompare(String(b.date || '')) || Number(a.start) - Number(b.start) || String(a.id).localeCompare(String(b.id));
   });
+}
+
+/* เลือกรายการที่จะรวมในเอกสาร: ติ๊กชุดเดียวกันไว้ให้ ครูเพิ่มหรือเอาออกได้ (เช่น ไปราชการครั้งเดียวแต่เหตุผล/หมายเหตุบันทึกไม่ตรงกัน) */
+function subPickRows(rows, selected, open) {
+  var all = subCandidateRows(rows, selected), group = subDocumentRows(rows, selected);
+  if (all.length <= group.length) return open(group);
+  var on = {}; group.forEach(function (r) { on[r.id] = 1; });
+  var m = modal('<h3>เลือกรายการที่รวมในเอกสาร</h3><p class="small muted">' + esc(nm('Teachers', selected.original_teacher_id)) + ' · ติ๊กไว้ให้เฉพาะรายการที่เหตุผลตรงกัน เลือกเพิ่มรายการของการไปราชการ/ลาครั้งเดียวกันได้</p>' +
+    '<div class="tablewrap"><table class="data"><thead><tr><th></th><th>คาบเดิม</th><th>วิชา / กลุ่ม</th><th>' + (selected.type === 'makeup' ? 'สอนชดเชย' : 'ผู้สอนแทน') + '</th><th>เหตุผล / หมายเหตุ</th></tr></thead><tbody>' +
+    all.map(function (r) {
+      var c = courseOf(r.course_id);
+      return '<tr><td><input type="checkbox" data-pick="' + esc(r.id) + '"' + (on[r.id] ? ' checked' : '') + (String(r.id) === String(selected.id) ? ' disabled' : '') + ' style="width:auto"></td><td>' + thDate(r.original_date) + '</td><td>' + esc(c.code) + ' ' + esc(groupCode(r.group_id)) + '</td><td>' +
+        (selected.type === 'makeup' ? thDate(r.date) + ' คาบ ' + Grid.periodRange(S.settings, r.start, r.length) : esc(nm('Teachers', r.teacher_id))) + '</td><td>' + esc(r.reason) + (subNote(r) ? '<br><span class="small muted">' + esc(subNote(r)) + '</span>' : '') + '</td></tr>';
+    }).join('') + '</tbody></table></div><div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="spGo">ถัดไป</button></div>', true);
+  m.querySelector('#spGo').onclick = function () {
+    var ids = {}; $$('[data-pick]', m).forEach(function (x) { if (x.checked) ids[x.dataset.pick] = 1; });
+    closeModal();
+    open(all.filter(function (r) { return ids[r.id]; }));
+  };
 }
 
 function listSubs() {
@@ -554,32 +590,37 @@ function listSubs() {
         var c = courseOf(r.course_id), cancelled = r.status === 'cancelled';
         var rep = r.type !== 'makeup' ? '—' : String(r.report_done) === 'true' ? (r.report_doc ? '<span class="tag ok">รายงานในระบบแล้ว</span>' : '<span class="tag ok">แนบแล้ว</span>') + (r.report_link ? ' <a href="' + esc(r.report_link) + '" target="_blank" rel="noopener">ดู</a>' : '')
           : '<span class="tag ' + (today > r.report_due ? 'bad' : 'warn') + '">ครบกำหนด ' + thDate(r.report_due) + (today > r.report_due ? ' (เลยกำหนด)' : '') + '</span>';
-        return '<tr' + (cancelled ? ' style="opacity:.45;text-decoration:line-through"' : '') + '><td>' + (r.type === 'sub' ? 'สอนแทน' : 'สอนชดเชย') + '<br><span class="small muted">' + esc(r.reason) + '</span></td><td>' + esc(nm('Teachers', r.original_teacher_id)) + '</td><td>' + esc(nm('Teachers', r.teacher_id)) +
+        return '<tr' + (cancelled ? ' style="opacity:.45;text-decoration:line-through"' : '') + '><td>' + (r.type === 'sub' ? 'สอนแทน' : 'สอนชดเชย') + '<br><span class="small muted">' + esc(r.reason) + (subNote(r) ? ' · ' + esc(subNote(r)) : '') + '</span></td><td>' + esc(nm('Teachers', r.original_teacher_id)) + '</td><td>' + esc(nm('Teachers', r.teacher_id)) +
           '</td><td>' + esc(c.code) + ' ' + esc(groupCode(r.group_id)) + '</td><td>' + thDate(r.original_date) + '</td><td>' + thDate(r.date) + ' คาบ ' + Grid.periodRange(S.settings, r.start, r.length) + '</td><td>' + rep + '</td><td style="white-space:nowrap">' +
-          (!cancelled ? '<button class="btn sm" data-req="' + esc(r.id) + '">ขออนุญาต</button> ' : '') + (!cancelled ? '<button class="btn sm" data-rep="' + esc(r.id) + '">รายงานการสอน</button> ' : '') + (!cancelled && (can('dept') || String(r.original_teacher_id) === String(S.me.teacher_id) || String(r.teacher_id) === String(S.me.teacher_id)) ? '<button class="btn sm bad" data-cx="' + esc(r.id) + '">ยกเลิก</button>' : '') + '</td></tr>';
+          (!cancelled ? '<button class="btn sm" data-req="' + esc(r.id) + '">ขออนุญาต</button> ' : '') + (!cancelled ? '<button class="btn sm" data-rep="' + esc(r.id) + '">รายงานการสอน</button> ' : '') + (!cancelled && (can('dept') || String(r.original_teacher_id) === String(S.me.teacher_id) || String(r.teacher_id) === String(S.me.teacher_id)) ? '<button class="btn sm" data-ed="' + esc(r.id) + '">แก้ไข</button> <button class="btn sm bad" data-cx="' + esc(r.id) + '">ยกเลิก</button>' : '') + '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">ไม่มีรายการ</td></tr>') + '</tbody></table></div></div>';
     // ใบขออนุญาตรวมทุกรายการชุดเดียวกัน (ครูเดิม ผู้สอน และเหตุผลเดียวกัน)
     $$('[data-req]').forEach(function (b) { b.onclick = function () {
       var r = rows.filter(function (x) { return String(x.id) === b.dataset.req; })[0];
       // สอนชดเชย: ใบขออนุญาตพร้อมหนังสือผู้ปกครอง · สอนแทน/ดูแลแทน: ใบขออนุญาตให้ครูผู้สอนแทน
-      if (r) (r.type === 'makeup' ? makeupRequestForm : subRequestForm)(subDocumentRows(rows, r));
+      if (r) subPickRows(rows, r, r.type === 'makeup' ? makeupRequestForm : subRequestForm);
     }; });
     $$('[data-rep]').forEach(function (b) { b.onclick = function () {
       var r = rows.filter(function (x) { return String(x.id) === b.dataset.rep; })[0];
       // รายงานรวมทุกวิชาของชุดเดียวกัน: บันทึกข้อความใบเดียว ภาพและเนื้อหาแยกหน้าตามรายวิชา
-      if (r) subTeachingReportForm(subDocumentRows(rows, r));
+      if (r) subPickRows(rows, r, subTeachingReportForm);
+    }; });
+    // แก้ไขรายการที่บันทึกผิด: เปิดฟอร์มเดิมพร้อมข้อมูลของรายการ บันทึกทับรายการเดิม
+    $$('[data-ed]').forEach(function (b) { b.onclick = function () {
+      var r = rows.filter(function (x) { return String(x.id) === b.dataset.ed; })[0];
+      if (r) subModal(r.type === 'makeup' ? 'makeup' : 'sub', r);
     }; });
     $$('[data-cx]').forEach(function (b) { b.onclick = function () { if (confirm('ยกเลิกรายการนี้?')) api('otCancelSub', S.token, b.dataset.cx).then(listSubs); }; });
   });
 }
 
-function subModal(kind) {
+function subModal(kind, edit) {
   var tOpts = function (dept) { return '<option value="">— เลือก —</option>' + otTeachers(dept).map(function (t) { return '<option value="' + esc(t.id) + '">' + esc(t.name) + ' · ' + esc(deptName(t.department_id)) + '</option>'; }).join(''); };
   var round = IDX.OtRounds[OT.round];
   var isSub = kind === 'sub';
   // วิชาการแผนกบันทึกสอนแทนได้เมื่อครูผู้สอนเดิมหรือครูผู้สอนแทนอยู่ในแผนก จึงเลือกครูผู้สอนเดิมจากทุกแผนกได้
   var myDept = S.me.role === 'dept' && !isSub ? S.me.department_id : '';
-  var m = modal('<h3>' + (isSub ? 'บันทึกการสอนแทน/ดูแลแทน' : 'บันทึกการสอนชดเชย') + '</h3><p class="small muted" style="margin:0 0 6px">' + (isSub ? 'ครูคนอื่นสอนแทนในวันเดิม' : 'ครูคนเดิมสอนในวันอื่น') + '</p>' +
+  var m = modal('<h3>' + (edit ? 'แก้ไข' : 'บันทึก') + (isSub ? 'การสอนแทน/ดูแลแทน' : 'การสอนชดเชย') + '</h3><p class="small muted" style="margin:0 0 6px">' + (isSub ? 'ครูคนอื่นสอนแทนในวันเดิม' : 'ครูคนเดิมสอนในวันอื่น') + '</p>' +
     '<label class="f">เหตุผล</label><select id="sbWhy"><option>ลา</option><option>ไปราชการ</option><option>ลาป่วย</option><option>อื่นๆ</option></select>' +
     '<label class="f">ครูผู้สอนเดิม</label><select id="sbO">' + tOpts(myDept) + '</select>' +
     '<label class="f">วันที่ของคาบเดิม</label><input type="date" id="sbOD" min="' + round.start_date + '" max="' + round.end_date + '">' +
@@ -642,9 +683,25 @@ function subModal(kind) {
     } else { $('#sbO').value = me; $('#sbO').disabled = true; origSearch.hidden = true; }
   }
   $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; };
+  if (edit) {
+    // ใส่ข้อมูลของรายการเดิมลงฟอร์ม (เหตุผลที่ไม่อยู่ในตัวเลือกให้เพิ่มเป็นตัวเลือก)
+    var why = $('#sbWhy');
+    if (edit.reason && !$$('option', why).some(function (o) { return o.value === edit.reason; })) why.insertAdjacentHTML('beforeend', '<option>' + esc(edit.reason) + '</option>');
+    if (edit.reason) why.value = edit.reason;
+    $('#sbO').value = String(edit.original_teacher_id || '');
+    lockSelf();
+    $('#sbOD').value = String(edit.original_date || '').slice(0, 10);
+    fillSessions();
+    $('#sbS').value = String(edit.session_id || '');
+    $('#sbL').value = edit.length || '';
+    if (isSub) $('#sbBy').value = String(edit.teacher_id || '');
+    else { $('#sbMD').value = String(edit.date || '').slice(0, 10); $('#sbMS').value = String(edit.start || ''); }
+    $('#sbN').value = edit.note || '';
+  }
   $('#sbGo').onclick = function () {
     var rec = { round_id: OT.round, type: type(), reason: $('#sbWhy').value, original_teacher_id: $('#sbO').value, original_date: $('#sbOD').value, session_id: $('#sbS').value,
       length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: type() === 'makeup' ? $('#sbMD').value : $('#sbOD').value, start: type() === 'makeup' ? $('#sbMS').value : '', note: $('#sbN').value };
+    if (edit) rec.id = edit.id;
     if (type() === 'makeup' && (!rec.date || !rec.start)) return toast('ระบุวันที่และคาบที่สอนชดเชย', 1);
     api('otSaveSub', S.token, rec).then(function (r) {
       if (r.warnings.length) {
@@ -661,16 +718,47 @@ VIEWS['ot-summary'] = function (el) {
   var dept = OT.summaryDept || S.me.department_id || (can('curriculum') ? '__all' : (S.D.Departments[0] || {}).id);
   if (!can('curriculum')) dept = S.me.department_id;
   var all = dept === '__all';
+  // แบบใบสรุป: ใบรวม / แยกระดับ ปวช.-ปวส. (เบิกจ่ายคนละงบ) / ทั้งหมด
+  var form = OT.summaryForm || 'all';
+  var forms = [['all', 'ใบรวม + แยกระดับ ปวช./ปวส.'], ['split', 'แยกระดับ ปวช./ปวส.'], ['combined', 'ใบรวมทุกระดับ']];
   el.innerHTML = '<div class="card no-print"><div class="row"><select id="smR" style="width:auto">' + roundOptions() + '</select><select id="smD" style="width:auto">' + (can('curriculum') ? '<option value="__all"' + (all ? ' selected' : '') + '>ทุกแผนกวิชา</option>' : '') + deptOptions(dept, '— เลือกแผนก —') + '</select>' +
+    '<select id="smF" style="width:auto" title="แบบใบสรุป">' + forms.map(function (f) { return '<option value="' + f[0] + '"' + (f[0] === form ? ' selected' : '') + '>' + f[1] + '</option>'; }).join('') + '</select>' +
     '<button class="btn pri" onclick="window.print()">🖨 พิมพ์ / PDF</button><span id="smAct"></span></div></div><div id="smOut" class="muted">กำลังโหลด…</div>';
   $('#smR').onchange = function () { OT.round = this.value; VIEWS['ot-summary'](el); };
   $('#smD').onchange = function () { OT.summaryDept = this.value; VIEWS['ot-summary'](el); };
+  $('#smF').onchange = function () { OT.summaryForm = this.value; VIEWS['ot-summary'](el); };
   api('otDeptSummary', S.token, OT.round, dept).then(function (r) {
     var round = IDX.OtRounds[OT.round], s = S.settings;
     function sign(name, role) { var person = otSignatureName(name); return '<div>ลงชื่อ' + (person.prefix ? ' ' + esc(person.prefix) + ' ' : '') + (window.Sig ? Sig.slot(name) : '') + '.................................<br>(' + esc(person.name || '.................................') + ')<br>' + role + '</div>'; }
     var head = Grid.deptHead(S.D.Teachers, dept);
+    var signs = '<div class="sum-signs"><div class="signs">' + sign(s.signer_curriculum, 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + (all ? '' : sign(head && head.name, esc(Grid.deptHeadTitle(deptName(dept))))) + '</div>' +
+      '<div class="signs">' + sign(s.signer_deputy, 'ผู้รับรอง<br>รองผู้อำนวยการฝ่ายวิชาการ') + sign(s.signer_finance, 'ผู้รับรอง<br>หัวหน้างานการเงิน') + sign(s.signer_admin_deputy, 'ผู้รับรอง<br>รองผู้อำนวยการฝ่ายบริหารทรัพยากร') + '</div>' +
+      '<div class="signs">' + sign(s.signer_director, 'ผู้อนุมัติ<br>ผู้อำนวยการวิทยาลัย') + '</div></div>'; // ช่องลงนามทั้งชุดอยู่หน้าเดียวกัน ไม่ถูกตัดกลางบรรทัด
+    var subLine = esc(s.college_name) + ' · ' + (all ? 'ทุกแผนกวิชา' : 'แผนกวิชา' + esc(deptName(dept))) + ' · ' + esc(round.name) + ' ภาคเรียนที่ ' + esc(semLabel(round.semester_id)) + ' (' + thDate(round.start_date) + ' – ' + thDate(round.end_date) + ')';
+    var locked = r.rows.filter(function (x) { return x.status === 'locked'; });
+    // ใบสรุปแยกระดับ: หนึ่งหน้าต่อระดับที่มียอดเบิก (ปวช. และ ปวส. แสดงเสมอ ป.ตรี แสดงเมื่อมียอด)
+    var LV = { vc: 'ระดับประกาศนียบัตรวิชาชีพ (ปวช.)', vs: 'ระดับประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)', bd: 'ระดับปริญญาตรี' };
+    var lt = r.levelTotals || {};
+    function levelPage(l, first) {
+      var rows = locked.filter(function (x) { var v = (x.levels || {})[l] || {}; return v.amount || v.hours; });
+      var t = lt[l] || { hours: 0, amount: 0, text: '' }, cols = all ? 10 : 9;
+      return '<div class="page"' + (first ? '' : ' style="break-before:page;page-break-before:always"') + '><h2>ใบสรุปเสนอเบิกค่าสอนเกินภาระงาน ' + LV[l] + '</h2><div class="sub">' + subLine + '</div>' +
+        '<table class="data"><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th>' + (all ? '<th>แผนกวิชา</th>' : '') + '<th>ตำแหน่ง</th><th>แบบการเบิก</th><th style="text-align:right">ชั่วโมงสอน (ชม.)</th><th style="text-align:right">อัตรา (บาท/ชม.)</th><th style="text-align:right">ค่าสอน (บาท)</th><th style="text-align:right">รายหัว (บาท)</th><th style="text-align:right">จำนวนเงิน (บาท)</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (x, i) {
+          var v = x.levels[l];
+          return '<tr><td>' + (i + 1) + '</td><td>' + esc(x.name) + '</td>' + (all ? '<td>' + esc(x.department_name) + '</td>' : '') + '<td>' + esc(x.position) + '</td><td class="small">' + esc(x.scheme) + '</td><td style="text-align:right">' + v.paid + '</td><td style="text-align:right">' + money(v.rate) + '</td><td style="text-align:right">' + money(v.paid * v.rate) + '</td><td style="text-align:right">' + money(v.perhead) + '</td><td style="text-align:right">' + money(v.amount) + '</td></tr>';
+        }).join('') : '<tr><td colspan="' + cols + '" class="muted" style="text-align:center">ไม่มียอดเบิกระดับนี้</td></tr>') +
+        '<tr><td colspan="' + (cols - 1) + '" style="text-align:right"><b>รวมเป็นเงินทั้งสิ้น</b></td><td style="text-align:right"><b>' + money(t.amount) + '</b></td></tr>' +
+        '<tr><td colspan="' + cols + '" style="text-align:center">(' + esc(t.text || '') + ')</td></tr></tbody></table>' +
+        (all ? '<h3 style="margin-top:20px">ยอดรวมรายแผนกวิชา ' + LV[l] + '</h3><table class="data"><thead><tr><th>แผนกวิชา</th><th style="text-align:right">รวมชั่วโมง</th><th style="text-align:right">จำนวนเงิน (บาท)</th></tr></thead><tbody>' +
+          (r.departments || []).filter(function (d) { return d.levels && d.levels[l] && d.levels[l].amount; }).map(function (d) { return '<tr><td>' + esc(d.department_name) + '</td><td style="text-align:right">' + d.levels[l].hours + '</td><td style="text-align:right">' + money(d.levels[l].amount) + '</td></tr>'; }).join('') +
+          '<tr><td colspan="2"><b>รวมทั้งวิทยาลัย</b></td><td style="text-align:right"><b>' + money(t.amount) + '</b></td></tr></tbody></table>' : '') +
+        signs + '</div>';
+    }
+    var levels = ['vc', 'vs'].concat(lt.bd && lt.bd.amount ? ['bd'] : []);
+    var split = levels.map(function (l, i) { return levelPage(l, form === 'split' && i === 0); }).join('');
     $('#smOut').className = '';
-    $('#smOut').innerHTML = '<div class="page"><h2>ใบสรุปเสนอเบิกค่าสอนเกินภาระงาน</h2><div class="sub">' + esc(s.college_name) + ' · ' + (all ? 'ทุกแผนกวิชา' : 'แผนกวิชา' + esc(deptName(dept))) + ' · ' + esc(round.name) + ' ภาคเรียนที่ ' + esc(semLabel(round.semester_id)) + ' (' + thDate(round.start_date) + ' – ' + thDate(round.end_date) + ')</div>' +
+    var combined = '<div class="page"><h2>ใบสรุปเสนอเบิกค่าสอนเกินภาระงาน</h2><div class="sub">' + subLine + '</div>' +
       (r.notLocked.length ? '<p class="tag warn no-print">ยังไม่ล็อกใบเบิก: ' + esc(r.notLocked.join(', ')) + ' — ใบสรุปนับเฉพาะใบที่ล็อกแล้ว</p>' : '') +
       (r.submission ? '<p class="tag ok">เสนอเบิกแล้ว ' + esc(r.submission.created_at) + ' โดย ' + esc(r.submission.created_by) + (r.submission.note ? ' · ' + esc(r.submission.note) : '') + '</p>' : '') +
       '<table class="data"><thead><tr><th>ที่</th><th>ชื่อ-สกุล</th>' + (all ? '<th>แผนกวิชา</th>' : '') + '<th>ตำแหน่ง</th><th>แบบการเบิก</th><th style="text-align:right">ปวช. (ชม.)</th><th style="text-align:right">ปวส. (ชม.)</th><th style="text-align:right">รายหัว (บาท)</th><th style="text-align:right">รวม (ชม.)</th><th style="text-align:right">จำนวนเงิน (บาท)</th><th class="no-print">สถานะ</th></tr></thead><tbody>' +
@@ -681,9 +769,9 @@ VIEWS['ot-summary'] = function (el) {
       '<tr><td colspan="' + (all ? 9 : 8) + '" style="text-align:right"><b>รวมเป็นเงินทั้งสิ้น</b></td><td style="text-align:right"><b>' + money(r.total) + '</b></td><td class="no-print"></td></tr>' +
       '<tr><td colspan="' + (all ? 11 : 10) + '" style="text-align:center">(' + esc(r.totalText) + ')</td></tr></tbody></table>' +
       (all ? '<h3 style="margin-top:20px">ยอดรวมรายแผนกวิชา</h3><table class="data"><thead><tr><th>แผนกวิชา</th><th>ใบเบิกที่ล็อกแล้ว</th><th>รวมชั่วโมง</th><th>จำนวนเงิน (บาท)</th></tr></thead><tbody>' + (r.departments || []).map(function (d) { return '<tr><td>' + esc(d.department_name) + '</td><td>' + d.locked_count + '</td><td>' + d.hours + '</td><td>' + money(d.amount) + '</td></tr>'; }).join('') + '<tr><td colspan="3"><b>รวมทั้งวิทยาลัย</b></td><td><b>' + money(r.total) + '</b></td></tr></tbody></table>' : '') +
-      '<div class="signs">' + sign(s.signer_curriculum, 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + (all ? '' : sign(head && head.name, esc(Grid.deptHeadTitle(deptName(dept))))) + '</div>' +
-      '<div class="signs">' + sign(s.signer_deputy, 'ผู้รับรอง<br>รองผู้อำนวยการฝ่ายวิชาการ') + sign(s.signer_finance, 'ผู้รับรอง<br>หัวหน้างานการเงิน') + sign(s.signer_admin_deputy, 'ผู้รับรอง<br>รองผู้อำนวยการฝ่ายบริหารทรัพยากร') + '</div>' +
-      '<div class="signs">' + sign(s.signer_director, 'ผู้อนุมัติ<br>ผู้อำนวยการวิทยาลัย') + '</div></div>';
+      signs + '</div>';
+    var warn = r.notLocked.length ? '<p class="tag warn no-print">ยังไม่ล็อกใบเบิก: ' + esc(r.notLocked.join(', ')) + ' — ใบสรุปนับเฉพาะใบที่ล็อกแล้ว</p>' : '';
+    $('#smOut').innerHTML = form === 'combined' ? combined : form === 'split' ? warn + split : combined + split;
     if (can('curriculum') && all) $('#smAct').innerHTML = '<span class="small muted">เลือกแผนกวิชาเพื่อบันทึกเสนอเบิก</span>';
     if (can('curriculum') && !all) {
       $('#smAct').innerHTML = r.submission ? '<button class="btn bad" id="smCancel">ยกเลิกการเสนอเบิก</button>' : '<button class="btn" id="smSubmit">บันทึกเสนอเบิก</button>';

@@ -233,7 +233,7 @@ var Ot = (function () {
   function evalWeek(items, sel, ph, sch, cap, ctx) {
     var res = { byLevel: {}, errors: [], warnings: [], amount: 0, claimHours: 0, perHeadAmount: 0, paid: {} };
     LEVELS.forEach(function (l) { res.byLevel[l] = { taught: 0, load: 0, claim: 0, perhead: 0 }; });
-    var subUsed = {};
+    var subUsed = {}, phByLevel = {};
     var pno = function (p) { return Grid.periodNo(S.settings, p); };
     items.forEach(function (it) {
       var v = sel[it.key] || '';
@@ -248,7 +248,7 @@ var Ot = (function () {
         if (it.pending) res.errors.push(it.date + ' คาบ ' + pno(it.period) + ': ' + it.pending + ' (ระเบียบข้อ 8)');
         if (it.sub === 'sub') subUsed[it.sub_id] = (subUsed[it.sub_id] || 0) + 1;
         var rule = ph && ph[it.course_id + '|' + it.group_id] ? perHeadRule(it, ctx && ctx.perHead, ctx && ctx.courses && ctx.courses[it.course_id]) : null;
-        if (rule) { B.perhead++; res.perHeadAmount += n(rule.rate_per_head); } // อัตราในเกณฑ์เป็นยอดต่อชั่วโมงของทั้งกลุ่มแล้ว ไม่คูณจำนวนคนซ้ำ
+        if (rule) { B.perhead++; res.perHeadAmount += n(rule.rate_per_head); phByLevel[it.level] = (phByLevel[it.level] || 0) + n(rule.rate_per_head); } // อัตราในเกณฑ์เป็นยอดต่อชั่วโมงของทั้งกลุ่มแล้ว ไม่คูณจำนวนคนซ้ำ
         else B.claim++;
       }
     });
@@ -298,6 +298,9 @@ var Ot = (function () {
     LEVELS.forEach(function (l) { res.amount += paid[l] * (sch.levels[l].rate || 0); });
     res.amount += res.perHeadAmount;
     res.paid = paid;
+    // ยอดแยกระดับ (ต้องตรงกับ ot_eval_week ใน ot.php) perhead = บาทรายหัวของระดับนั้น
+    res.levels = {};
+    LEVELS.forEach(function (l) { res.levels[l] = { hours: paid[l] + res.byLevel[l].perhead, amount: paid[l] * (sch.levels[l].rate || 0) + (phByLevel[l] || 0), perhead: phByLevel[l] || 0 }; });
     res.claimHours = LEVELS.reduce(function (a, l) { return a + paid[l]; }, 0) + phHours;
     res.cap = totalCap;
     if (free) res.warnings.push('แบบอิสระ: ไม่ตรวจภาระ/เพดานรายระดับ — ผู้ตรวจต้องตรวจเอง');
