@@ -889,20 +889,45 @@ VIEWS.dashboard = function (el) {
 };
 
 /* ===== Dashboard วงโคจร: ดาวแต่ละดวงคือข้อมูลหนึ่งชุด กดเพื่อไปหน้านั้น (ถ้ามีสิทธิ์) ===== */
+/* ไอคอนของแต่ละหัวข้อ (เส้นสีขาวบนกริด 24x24) */
+var ORB_ICONS = {
+  /* ครูยืนหน้ากระดาน */
+  teacher: '<rect x="10" y="3" width="11" height="8" rx="1"/><path d="M13 7h5"/><circle cx="6" cy="7" r="2.6"/><path d="M1.8 21v-3.5A4.2 4.2 0 0 1 6 13.3a4.2 4.2 0 0 1 4.2 4.2V21"/><path d="M9 13.5l4-2.5"/>',
+  /* นักเรียนสามคน */
+  group: '<circle cx="12" cy="7" r="3"/><path d="M6.5 20v-2a5.5 5.5 0 0 1 11 0v2"/><circle cx="4.5" cy="9.5" r="2.2"/><path d="M1 18.5v-1a3.6 3.6 0 0 1 4-3.5"/><circle cx="19.5" cy="9.5" r="2.2"/><path d="M23 18.5v-1a3.6 3.6 0 0 0-4-3.5"/>',
+  /* อาคารมีเสา */
+  dept: '<path d="M2 9l10-6 10 6z"/><path d="M5 10v8M9.7 10v8M14.3 10v8M19 10v8"/><path d="M2.5 21h19M3.5 18h17"/>',
+  /* หนังสือเปิด */
+  book: '<path d="M12 6.5C10 4.8 6.5 4.3 2.5 5v14c4-.7 7.5-.2 9.5 1.5 2-1.7 5.5-2.2 9.5-1.5V5c-4-.7-7.5-.2-9.5 1.5z"/><path d="M12 6.5v14"/><path d="M5.5 9h3.5M5.5 12.5h3.5M15 9h3.5M15 12.5h3.5"/>',
+  /* คลิปบอร์ดรายการแผน */
+  plan: '<rect x="4" y="4" width="16" height="18" rx="2"/><rect x="8.5" y="2" width="7" height="4" rx="1"/><path d="M7.5 11l1.3 1.3 2.2-2.4M13 11h4M7.5 16.5l1.3 1.3 2.2-2.4M13 16.5h4"/>',
+  /* ปฏิทินกับนาฬิกา */
+  sched: '<path d="M11 20H4.5A1.5 1.5 0 0 1 3 18.5v-12A1.5 1.5 0 0 1 4.5 5h13A1.5 1.5 0 0 1 19 6.5V10"/><path d="M3 9.5h16M7.5 3v4M14.5 3v4"/><circle cx="17" cy="17" r="5"/><path d="M17 14.5V17l1.8 1.2"/>',
+  /* ประตูห้อง */
+  room: '<path d="M3 21h18"/><path d="M6 21V3.5h12V21"/><path d="M6 3.5l7 2.2V21"/><circle cx="11" cy="13" r=".9" fill="#fff"/>',
+  /* เครื่องพิมพ์ */
+  print: '<path d="M6.5 9V3h11v6"/><rect x="2.5" y="9" width="19" height="8" rx="2"/><rect x="6.5" y="14" width="11" height="7.5" rx="1"/><path d="M9 17h6M9 19.5h4"/><circle cx="18" cy="12" r=".9" fill="#fff"/>',
+  /* เหรียญซ้อนกับนาฬิกา (ชั่วโมงสอนเกิน) */
+  coin: '<ellipse cx="8.5" cy="6" rx="6" ry="2.6"/><path d="M2.5 6v4c0 1.4 2.7 2.6 6 2.6M2.5 10v4c0 1.4 2.7 2.6 6 2.6M14.5 6v2.5"/><circle cx="16.5" cy="16" r="5.5"/><path d="M16.5 13.2V16l2 1.3"/>',
+  /* แว่นขยายมีเครื่องหมายถูก */
+  check: '<circle cx="10" cy="10" r="7"/><path d="M15 15l6.5 6.5"/><path d="M6.8 10.2l2.2 2.2 4.2-4.6"/>',
+  /* แว่นขยายมีเครื่องหมายตกใจ */
+  alert: '<circle cx="10" cy="10" r="7"/><path d="M15 15l6.5 6.5"/><path d="M10 6.2v4.6"/><circle cx="10" cy="13.6" r=".9" fill="#fff"/>'
+};
 function orbitHtml(D, pct, pc) {
   var issues = pc.total || 0;
-  /* [หน้า, สิทธิ์, ชื่อ, ค่า, หน่วย, สี, วง(0-1), มุมเริ่ม, ขนาด, ดาวบริวาร] */
+  /* [หน้า, สิทธิ์, ชื่อ, ค่า, หน่วย, สี, วง(0-1), มุมเริ่ม, ขนาด, ดาวบริวาร, ไอคอน, ป้าย] */
   var P = [
-    ['t-Teachers', 'curriculum', 'ครูผู้สอน', D.Teachers.length, 'คน', 'cyan', .3, 200, 30, 5],
-    ['t-Groups', 'curriculum', 'กลุ่มเรียน', D.Groups.length, 'กลุ่มเรียน', 'violet', .3, 20, 26, 0],
-    ['t-Departments', 'curriculum', 'แผนกวิชา', D.Departments.length, 'แผนก', 'green', .46, 120, 22, 0],
-    ['t-Courses', 'curriculum', 'รายวิชา', D.Courses.length, 'วิชา', 'purple', .46, 300, 40, 0],
-    ['plans', 'dept', 'แผนการเรียน', S.plans.length, 'รายการ', 'blue', .63, 60, 24, 0],
-    ['schedule', 'dept', 'จัดตารางเรียน', pct + '%', 'ลงตารางแล้ว', 'teal', .63, 240, 28, 3],
-    ['t-Rooms', 'curriculum', 'ห้องเรียน', D.Rooms.length, 'ห้อง', 'pink', .8, 150, 20, 0],
-    ['reports', 'teacher', 'รายงาน', '', 'พิมพ์ตาราง', 'indigo', .8, 330, 26, 0],
-    ['ot-claims', 'teacher', 'ค่าสอนเกินภาระงาน', '', 'เลือกชั่วโมงเบิก', 'gold', 1, 40, 32, 1],
-    ['plancheck', 'teacher', 'ตรวจสอบแผน', issues ? issues + ' วิชา' : 'ครบ', issues ? 'ต้องแก้ไข' : 'ตามแผนการเรียน', issues ? 'red' : 'green', 1, 215, 24, 0]
+    ['t-Teachers', 'curriculum', 'ครูผู้สอน', D.Teachers.length, 'คน', 'cyan', .3, 200, 46, 0, 'teacher', 'TEACHERS'],
+    ['t-Groups', 'curriculum', 'กลุ่มเรียน', D.Groups.length, 'กลุ่มเรียน', 'violet', .3, 20, 42, 0, 'group', 'CLASSES'],
+    ['t-Departments', 'curriculum', 'แผนกวิชา', D.Departments.length, 'แผนก', 'green', .46, 120, 40, 0, 'dept', 'DEPARTMENTS'],
+    ['t-Courses', 'curriculum', 'รายวิชา', D.Courses.length, 'วิชา', 'purple', .46, 300, 46, 0, 'book', 'CURRICULUM'],
+    ['plans', 'dept', 'แผนการเรียน', S.plans.length, 'รายการ', 'blue', .63, 60, 42, 0, 'plan', 'STUDY PLANS'],
+    ['schedule', 'dept', 'จัดตารางเรียน', pct + '%', 'ลงตารางแล้ว', 'teal', .63, 240, 46, 0, 'sched', 'SCHEDULER'],
+    ['t-Rooms', 'curriculum', 'ห้องเรียน', D.Rooms.length, 'ห้อง', 'pink', .8, 150, 40, 0, 'room', 'ROOMS'],
+    ['reports', 'teacher', 'รายงาน', '', 'พิมพ์ตาราง', 'indigo', .8, 330, 42, 0, 'print', 'REPORTS'],
+    ['ot-claims', 'teacher', 'ค่าสอนเกินภาระงาน', '', 'เลือกชั่วโมงเบิก', 'gold', 1, 40, 46, 0, 'coin', 'OVERTIME PAY'],
+    ['plancheck', 'teacher', 'ตรวจสอบแผน', issues ? issues + ' วิชา' : 'ครบ', issues ? 'ต้องแก้ไข' : 'ตามแผนการเรียน', issues ? 'red' : 'green', 1, 215, 42, 0, issues ? 'alert' : 'check', 'PLAN CHECK']
   ];
   var rings = [.3, .46, .63, .8, .9, 1].map(function (r) { return '<i class="orb-ring' + (r === .9 ? ' sat' : '') + '" data-r="' + r + '"></i>'; }).join('');
   var stars = ''; for (var i = 0; i < 46; i++) stars += '<i class="orb-star' + (i % 9 === 0 ? ' big' : '') + '" style="left:' + ((i * 37.3) % 100).toFixed(1) + '%;top:' + ((i * 61.7 + 13) % 100).toFixed(1) + '%;animation-delay:' + (i % 7) * .6 + 's"></i>';
@@ -910,7 +935,8 @@ function orbitHtml(D, pct, pc) {
     var tag = can(p[1]) ? 'a href="#' + p[0] + '"' : 'div', end = can(p[1]) ? 'a' : 'div', moons = '';
     for (var m = 0; m < p[9]; m++) { var sec = 6 + m % 3 * 2; moons += '<i class="orb-moon" style="--s:' + sec + 's;animation-delay:-' + (sec * m / p[9]).toFixed(2) + 's"></i>'; }
     return '<' + tag + ' class="orb-planet c-' + p[5] + '" data-r="' + p[6] + '" data-a="' + p[7] + '" style="--z:' + p[8] + 'px" title="' + esc(p[2]) + '">' +
-      '<span class="orb-ball">' + (p[9] > 2 ? '<i class="orb-belt"></i>' : '') + moons + '</span>' +
+      '<em class="orb-tag">' + p[11] + '</em>' +
+      '<span class="orb-ball">' + moons + '<svg class="orb-ico" viewBox="0 0 24 24" aria-hidden="true">' + ORB_ICONS[p[10]] + '</svg></span>' +
       '<b>' + esc(p[2]) + '</b><small>' + esc((p[3] === '' ? '' : p[3] + ' ') + p[4]) + '</small></' + end + '>';
   }).join('');
   var paused = store('tt_orbit_paused') === '1';

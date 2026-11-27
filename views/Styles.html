@@ -91,15 +91,18 @@
   .orb-sun img { width: 76px; height: 76px; object-fit: contain; border-radius: 50%; position: relative; }
   .orb-rays { position: absolute; inset: -40px; border-radius: 50%; background: repeating-conic-gradient(rgba(90,120,255,.22) 0 2deg, transparent 2deg 18deg); -webkit-mask: radial-gradient(circle, #000 30%, transparent 70%); mask: radial-gradient(circle, #000 30%, transparent 70%); animation: sp 60s linear infinite; }
   .orb-planet { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; text-decoration: none; color: #1d2a5a; text-align: center; will-change: transform; }
-  .orb-ball { position: relative; width: var(--z); height: var(--z); border-radius: 50%; margin-bottom: 4px; background: radial-gradient(circle at 32% 28%, #fff 0, var(--c1) 22%, var(--c2) 70%, var(--c3) 100%); box-shadow: 0 0 18px 4px var(--g), inset -4px -6px 10px rgba(0,0,0,.25); transition: transform .2s; }
-  a.orb-planet:hover .orb-ball { transform: scale(1.18); }
+  .orb-ball { position: relative; display: flex; align-items: center; justify-content: center; width: var(--z); height: var(--z); border-radius: 32%; margin-bottom: 5px; background: linear-gradient(150deg, var(--c1) 0%, var(--c2) 55%, var(--c3) 100%); box-shadow: 0 0 0 3px rgba(255,255,255,.75), 0 0 22px 6px var(--g), inset 0 -5px 10px rgba(0,0,0,.22), inset 0 4px 8px rgba(255,255,255,.45); transition: transform .2s; }
+  .orb-ball::before { content: ''; position: absolute; inset: -9px; border-radius: 38%; border: 1.5px dashed var(--c2); opacity: .45; animation: sp 18s linear infinite; }
+  .orb-ico { width: 62%; height: 62%; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.35)); position: relative; }
+  .orb-tag { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: .12em; color: var(--c3); opacity: .75; margin-bottom: 7px; white-space: nowrap; }
+  a.orb-planet:hover .orb-ball { transform: scale(1.15) rotate(-4deg); }
   a.orb-planet:hover b { color: var(--pri); }
   .orb-planet b { font-size: 13px; line-height: 1.2; white-space: nowrap; text-shadow: 0 1px 2px rgba(255,255,255,.9); }
   .orb-planet small { font-size: 11.5px; color: #4b5584; white-space: nowrap; text-shadow: 0 1px 2px rgba(255,255,255,.9); }
   .orb-belt { position: absolute; left: -45%; top: 32%; width: 190%; height: 36%; border-radius: 50%; border: 3px solid var(--c1); opacity: .65; transform: rotate(-12deg); }
   .orb-moon { position: absolute; left: 50%; top: 50%; width: 9px; height: 9px; margin: -4.5px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #b48cf0 50%, #7a4fd0); animation: orbMoon var(--s) linear infinite; }
   @keyframes orbMoon { from { transform: rotate(0) translateX(calc(var(--z) * .85)) rotate(0); } to { transform: rotate(360deg) translateX(calc(var(--z) * .85)) rotate(-360deg); } }
-  .orbit.paused .orb-moon, .orbit.paused .orb-rays, .orbit.paused .orb-star { animation-play-state: paused; }
+  .orbit.paused .orb-moon, .orbit.paused .orb-rays, .orbit.paused .orb-star, .orbit.paused .orb-ball::before { animation-play-state: paused; }
   .orb-ring.sat { border: 1.5px dotted rgba(31,160,110,.45); }
   .orb-sat { position: absolute; left: 0; top: 0; outline: none; cursor: default; }
   .orb-sat-ball { display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; background: radial-gradient(circle at 32% 28%, #8ff0c0, #12985c 60%, #075334); box-shadow: 0 0 0 3px rgba(31,191,107,.18), 0 0 16px 5px rgba(31,191,107,.45); animation: orbPulse 2.4s infinite; }
@@ -121,9 +124,9 @@
     .orbit-head b { white-space: nowrap; } .orb-pill { font-size: 11px; }
     .orb-ball { width: calc(var(--z) * .75); height: calc(var(--z) * .75); }
     .orb-sun { width: 60px; height: 60px; } .orb-sun img { width: 54px; height: 54px; }
-    .orb-planet b { font-size: 11px; } .orb-planet small { font-size: 10px; }
+    .orb-planet b { font-size: 11px; } .orb-planet small { font-size: 10px; } .orb-tag { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) { .orb-moon, .orb-rays, .orb-star, .orb-dot, .orb-sat-ball { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .orb-ball::before, .orb-moon, .orb-rays, .orb-star, .orb-dot, .orb-sat-ball { animation: none; } }
   .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
   .tile { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; text-decoration: none; color: var(--ink); display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow); transition: transform .12s, box-shadow .12s; }
   .tile:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(36,87,214,.14); border-color: #c9d6f5; }
@@ -892,6 +895,8 @@
   html[data-theme="dark"] .orb-star { background: #cfd6ff; }
   html[data-theme="dark"] .orb-ring { border-color: rgba(150,165,255,.28); }
   html[data-theme="dark"] .orb-planet, html[data-theme="dark"] .orb-planet b { color: #e6ecff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+  html[data-theme="dark"] .orb-tag { color: var(--c1); }
+  html[data-theme="dark"] .orb-ball { box-shadow: 0 0 0 3px rgba(255,255,255,.18), 0 0 22px 6px var(--g), inset 0 -5px 10px rgba(0,0,0,.22), inset 0 4px 8px rgba(255,255,255,.35); }
   html[data-theme="dark"] .orb-planet small { color: #a8b2d8; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
   html[data-theme="dark"] .side a.nav.on { background: #2a3a4d; color: #fff; }
   html[data-theme="dark"] table.tt { background: var(--card); }
