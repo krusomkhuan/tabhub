@@ -656,8 +656,13 @@
   }
 
   /* รายงานจากรายการสอนแทน/ชดเชย ตามแบบฟอร์ม Word ของวิทยาลัย */
-  window.subTeachingReportForm = function (rows, courseLabel) {
+  window.subTeachingReportForm = function (rows, courseLabel, allRows) {
     if (!rows.length) return;
+    // เลือกวันที่รายงานได้ (เช่น รายงานเฉพาะวันที่ 28) โดยเปิดฟอร์มใหม่ด้วยรายการของวันนั้น
+    var allR = allRows || rows, curDay = allRows && rows.length !== allRows.length ? rows[0].date : '';
+    var repDays = allR.map(function (r) { return r.date; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort();
+    var dayPickHtml = repDays.length > 1 ? '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><label class="form-label mb-0" for="srDay"><b>เลือกวันที่รายงาน</b></label><select id="srDay" class="form-select" style="width:auto"><option value="">ทุกวัน (' + allR.length + ' รายการ)</option>' +
+      repDays.map(function (d) { var n = allR.filter(function (r) { return r.date === d; }).length; return '<option value="' + esc(d) + '"' + (d === curDay ? ' selected' : '') + '>' + esc(dayLabel(d)) + ' (' + n + ' รายการ)</option>'; }).join('') + '</select></div>' : '';
     var first = rows[0], t = IDX.Teachers[first.teacher_id] || {};
     // ภาพและเนื้อหาแยกตามรายวิชาของแต่ละกลุ่มเรียน สอนกี่ครั้งก็ใช้ชุดเดียวกันของวิชานั้น
     var parts = [], partOf = {};
@@ -666,7 +671,7 @@
       if (!partOf[k]) { partOf[k] = { key: k, course: courseOf(r.course_id), group_id: r.group_id, rows: [], images: [], loading: false, version: 0 }; parts.push(partOf[k]); }
       partOf[k].rows.push(r);
     });
-    var m = modal('<h3>รายงานการสอนแทน / สอนชดเชย</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ เลือกรูปแบบเอกสารได้โดยไม่เปลี่ยนประเภทรายการในระบบ หลังสร้างรายงานแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' +
+    var m = modal('<h3>รายงานการสอนแทน / สอนชดเชย</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ เลือกรูปแบบเอกสารได้โดยไม่เปลี่ยนประเภทรายการในระบบ หลังสร้างรายงานแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + dayPickHtml +
       '<div class="alert alert-info"><b>รายวิชาชุดเดียวกับใบขออนุญาต</b><ul class="mb-0">' + rows.map(function (r) { var c = courseOf(r.course_id); return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + esc(groupCode(r.group_id)) + ' · ' + esc(dayLabel(r.date)) + ' · ' + periodLabel(r.start, r.length) + '</li>'; }).join('') + '</ul></div>' +
       '<div class="form-grid"><div><label class="form-label">รูปแบบรายงาน</label><select id="srKind" class="form-select"><option value="sub">การสอนแทน</option><option value="makeup">การสอนชดเชย</option></select></div><div><label class="form-label">วันที่บันทึกข้อความ</label><input id="srDate" type="date" class="form-control"></div><div><label class="form-label">เลขที่บันทึกข้อความ</label><input id="srNo" class="form-control"></div><div><label class="form-label">ตำแหน่งผู้รายงาน</label><input id="srRank" class="form-control" value="' + esc(rankText(t.position)) + '"></div></div>' +
       '<label class="form-label mt-2">เหตุผล / รายละเอียดการมอบหมาย</label><textarea id="srReason" class="form-control" rows="2">' + esc(subReasonText(rows)) + '</textarea>' +
@@ -679,6 +684,11 @@
           '<div class="sr-part-actions"><button type="button" class="btn sm pri" data-save-part="' + pi + '">💾 บันทึกรายวิชานี้</button></div></fieldset>';
       }).join('') +
       '<div class="actions mt-2"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="srGo">สร้างรายงาน</button></div>', true);
+    $j('#srDay', m).on('change', function () {
+      var d = this.value, use = d ? allR.filter(function (r) { return r.date === d; }) : allR;
+      closeModal();
+      window.subTeachingReportForm(use, courseLabel, allR);
+    });
     $j('#srKind', m).val(first.type === 'sub' ? 'sub' : 'makeup');
     $j('#srDate', m).val(todayStr());
     savedDocsBox(m.querySelector('#sdSaved'), rows, 'sub_report');
@@ -799,16 +809,34 @@
   function subRowPicker(rows) {
     var makeup = rows[0] && rows[0].type === 'makeup';
     var sessionOf = function (id) { return S.sessions.filter(function (s) { return String(s.id) === String(id); })[0] || {}; };
-    return '<label class="form-label mb-1 mt-2">รายการที่ใช้ในเอกสารนี้ <span class="small muted">(ติ๊กเฉพาะรายการที่ต้องการ)</span></label><div class="tablewrap mb-2"><table class="data"><thead><tr><th><input type="checkbox" data-pick-all checked style="width:auto" title="เลือกทั้งหมด"></th><th>วันที่ขาดสอน</th><th>คาบเดิม</th><th>วิชา / กลุ่ม</th><th>' + (makeup ? 'วันที่สอนชดเชย' : 'ผู้สอนแทน') + '</th><th>' + (makeup ? 'คาบสอนชดเชย' : 'คาบ') + '</th></tr></thead><tbody>' +
+    // ตัวเลือกวันที่: เลือกวันเดียวแล้วระบบติ๊กเฉพาะรายการของวันนั้น (เช่น รายงานเฉพาะวันที่ 28)
+    var uniqSort = function (a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }).sort(); };
+    var absentDays = uniqSort(rows.map(function (r) { return r.original_date || r.date; }));
+    var makeupDays = makeup ? uniqSort(rows.map(function (r) { return r.date; })) : [];
+    var dayPick = absentDays.length > 1 || makeupDays.length > 1 ? '<div class="d-flex flex-wrap gap-2 align-items-center mb-1"><span class="small">เลือกเฉพาะวันที่</span><select data-pick-day class="form-select form-select-sm" style="width:auto"><option value="">ทุกวัน (ทั้งหมด)</option>' +
+      '<optgroup label="วันที่ขาดสอน">' + absentDays.map(function (d) { return '<option value="a:' + esc(d) + '">' + thDate(d) + '</option>'; }).join('') + '</optgroup>' +
+      (makeupDays.length ? '<optgroup label="วันที่สอนชดเชย">' + makeupDays.map(function (d) { return '<option value="m:' + esc(d) + '">' + thDate(d) + '</option>'; }).join('') + '</optgroup>' : '') +
+      '</select></div>' : '';
+    return '<label class="form-label mb-1 mt-2">รายการที่ใช้ในเอกสารนี้ <span class="small muted">(ติ๊กเฉพาะรายการที่ต้องการ)</span></label>' + dayPick + '<div class="tablewrap mb-2"><table class="data"><thead><tr><th><input type="checkbox" data-pick-all checked style="width:auto" title="เลือกทั้งหมด"></th><th>วันที่ขาดสอน</th><th>คาบเดิม</th><th>วิชา / กลุ่ม</th><th>' + (makeup ? 'วันที่สอนชดเชย' : 'ผู้สอนแทน') + '</th><th>' + (makeup ? 'คาบสอนชดเชย' : 'คาบ') + '</th></tr></thead><tbody>' +
       rows.map(function (r) {
         var c = courseOf(r.course_id), s = sessionOf(r.session_id), od = r.original_date || r.date;
-        return '<tr><td><input type="checkbox" data-pick-row="' + esc(r.id) + '" checked style="width:auto"></td><td>' + thDate(od) + '</td><td>' + (s.start ? Grid.periodRange(S.settings, s.start, s.length) : '') + '</td><td>' + esc(c.code) + ' ' + esc(c.name) + '<br><span class="small muted">' + esc(groupCode(r.group_id)) + '</span></td><td>' +
+        return '<tr><td><input type="checkbox" data-pick-row="' + esc(r.id) + '" data-absent="' + esc(od) + '" data-makeup="' + esc(makeup ? r.date : '') + '" checked style="width:auto"></td><td>' + thDate(od) + '</td><td>' + (s.start ? Grid.periodRange(S.settings, s.start, s.length) : '') + '</td><td>' + esc(c.code) + ' ' + esc(c.name) + '<br><span class="small muted">' + esc(groupCode(r.group_id)) + '</span></td><td>' +
           (makeup ? thDate(r.date) : esc((IDX.Teachers[r.teacher_id] || {}).name)) + '</td><td>' + Grid.periodRange(S.settings, r.start || s.start, r.length || s.length) + ' (' + Number(r.length || s.length) + ' คาบ)</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
   function bindRowPicker(m) {
     var all = m.querySelector('[data-pick-all]');
     if (all) all.onchange = function () { m.querySelectorAll('[data-pick-row]').forEach(function (x) { x.checked = all.checked; }); };
+    var day = m.querySelector('[data-pick-day]');
+    if (day) day.onchange = function () {
+      var v = day.value, kind = v.slice(0, 1), d = v.slice(2), n = 0;
+      m.querySelectorAll('[data-pick-row]').forEach(function (x) {
+        x.checked = !v || x.getAttribute(kind === 'm' ? 'data-makeup' : 'data-absent') === d;
+        if (x.checked) n++;
+      });
+      if (all) all.checked = !v;
+      if (v) toast('เลือก ' + n + ' รายการของวันที่ ' + thDate(d));
+    };
   }
   function pickedRows(m, rows) {
     var ids = {}; m.querySelectorAll('[data-pick-row]').forEach(function (x) { if (x.checked) ids[x.getAttribute('data-pick-row')] = 1; });
@@ -816,13 +844,13 @@
   }
   window.makeupRequestForm = function (rows) {
     var first = rows[0], t = IDX.Teachers[first.original_teacher_id] || {};
-    var m = modal('<h3>ขออนุญาตสอนชดเชย</h3><div id="sdSaved"></div>' + makeupOrderReminder() + '<p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + subRowPicker(rows) + '<div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="mqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">เลขที่หนังสือผู้ปกครอง</label><input id="mqPa" class="form-control" value="ศธ 0633.18/............" placeholder="ศธ 0633.18/เลขที่หนังสือ"></div><div><label class="form-label mb-1">ลงวันที่ <span class="small muted">(เว้นว่างได้ เขียนเองภายหลัง)</span></label><input id="mqD" type="date" class="form-control"></div><div><label class="form-label mb-1">โทรศัพท์ครูผู้สอน</label><input id="mqT" class="form-control"></div></div>' +
+    var m = modal('<h3>ขออนุญาตสอนชดเชย</h3><div id="sdSaved"></div>' + makeupOrderReminder() + '<p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ ข้อมูลในหน้าต่างนี้ใช้สร้างเอกสาร หลังสร้างแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + subRowPicker(rows) + '<div class="form-grid"><div><label class="form-label mb-1">เลขที่บันทึกข้อความ</label><input id="mqNo" class="form-control" placeholder="คม. .../2569"></div><div><label class="form-label mb-1">ลงวันที่ <span class="small muted">(เว้นว่างได้ เขียนเองภายหลัง)</span></label><input id="mqD" type="date" class="form-control"></div><div><label class="form-label mb-1">โทรศัพท์ครูผู้สอน</label><input id="mqT" class="form-control"></div></div>' +
       '<label class="form-label mb-1 mt-2">เหตุผลที่สอนตามปกติไม่ได้ *</label><textarea id="mqR" class="form-control mb-2" rows="4" placeholder="ได้รับคำสั่งให้นำนักเรียน นักศึกษา เข้าร่วม ... ระหว่างวันที่ ...">' + esc(subReasonText(rows)) + '</textarea><label class="form-label mb-1">สถานที่เรียนชดเชย</label><input id="mqP" class="form-control mb-2" placeholder="อาคาร ชั้น แผนกวิชา">' +
       '<div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="mqGo">สร้างเอกสาร</button></div>', true);
     savedDocsBox(m.querySelector('#sdSaved'), rows, 'makeup_request');
     bindRowPicker(m);
     $j('#mqGo', m).on('click', function () {
-      var f = { no: val('#mqNo'), parentNo: val('#mqPa'), date: val('#mqD'), phone: val('#mqT'), reason: val('#mqR'), place: val('#mqP') };
+      var f = { no: val('#mqNo'), date: val('#mqD'), phone: val('#mqT'), reason: val('#mqR'), place: val('#mqP') };
       var use = pickedRows(m, rows);
       if (!use.length) return toast('กรุณาเลือกรายการอย่างน้อย 1 รายการ', 1);
       if (!f.reason.trim()) return toast('กรุณาระบุเหตุผล', 1);
@@ -843,9 +871,20 @@
       rows.map(function (r) { var c = courseOf(r.course_id), s = sessionOf(r.session_id); return '<tr><td>' + shortDate(r.original_date) + '</td><td>' + (s.start ? timeRange(s.start, s.length) : '') + '</td><td data-lookup="course" data-field="combined">' + esc(thNum(c.code)) + '<br>' + esc(c.name) + '</td><td data-lookup="group" data-field="combined">' + esc(groupCode(r.group_id)) + '</td><td>' + shortDate(r.date) + '</td><td>' + timeRange(r.start, r.length) + '</td><td>' + thNum(r.length) + ' คาบ</td></tr>'; }).join('') +
       '</tbody></table><p class="rp-para" style="margin-top:10px">จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต</p><div class="rp-sign-one">' + rpSign(t.name, 'ตำแหน่ง ' + (t.position || 'ครู')) + '</div>' + rpApproval(t, 'เพื่อโปรดพิจารณาอนุญาต') + '</div>';
     var from = dates[0], to = dates[dates.length - 1], when = from === to ? thLongDate(from) : thLongDate(from) + ' ถึงวันที่ ' + thLongDate(to);
-    var letter = '<div class="page rp-page rp-parent-letter" data-pdf-width="760"><div class="rp-letter-head"><div>ที่ ' + esc(thNum(String(f.parentNo || '').trim() || 'ศธ 0633.18/............')) + '</div><img src="assets/krut.png" alt="ตราครุฑ"><div class="rp-letter-addr">' + esc(college) + (st.college_address ? '<br>' + esc(thNum(st.college_address)) : '') + '</div></div><p class="rp-center">' + esc(thLongDate(f.date)) + '</p>' +
-      '<p><b class="rp-memo-label">เรื่อง</b> ขออนุญาตให้นักศึกษามาเรียนชดเชย</p><p><b>เรียน</b> ผู้ปกครองนาย/นางสาว......................................... นักศึกษา ' + esc(groupsText) + '</p>' +
-      '<p class="rp-para">ด้วย ' + esc(t.name) + ' ตำแหน่ง ' + esc(t.position || 'ครู') + ' แผนกวิชา' + esc(dept) + ' ' + esc(college) + ' ไม่สามารถปฏิบัติการสอนตามตารางสอนปกติได้ เนื่องจาก' + esc(thNum(f.reason)) + '</p><p class="rp-para">ในการนี้ ' + esc(college) + ' จึงขอความอนุเคราะห์ผู้ปกครองอนุญาตให้นักศึกษามาเรียนชดเชย ' + esc(from === to ? 'ในวันที่ ' + when : 'ระหว่างวันที่ ' + when) + (f.place ? ' ณ ' + esc(thNum(f.place)) : '') + (f.phone ? ' ทั้งนี้ ผู้ปกครองสามารถสอบถามการมาเรียนของนักศึกษาได้ที่ครู' + esc(String(t.name || '').replace(/^(นางสาว|นาย|นาง)/, '')) + ' หมายเลขโทรศัพท์ ' + esc(thNum(f.phone)) : '') + '</p><p class="rp-para">จึงเรียนมาเพื่อโปรดทราบและพิจารณาให้ความอนุเคราะห์ ขอขอบคุณมา ณ โอกาสนี้</p>' +
+    // หนังสือถึงผู้ปกครองตามแบบฟอร์มวิทยาลัย: ไม่พิมพ์เลขที่หนังสือและวันที่ (งานสารบรรณเติมเอง)
+    var dots = function (n) { return new Array(n + 1).join('.'); };
+    var uniq = function (a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); };
+    var grps = uniq(rows.map(function (r) { return r.group_id; })).map(function (id) { return IDX.Groups[id] || {}; });
+    var lv = uniq(grps.map(function (g) { return String(g.level || '').trim(); })), yr = uniq(grps.map(function (g) { return String(g.year_level || '').trim(); }));
+    var times = uniq(rows.map(function (r) { return timeRange(r.start, r.length); }));
+    var reason = String(f.reason || '').trim(), tname = String(t.name || '').replace(/^(นางสาว|นาย|นาง)/, '');
+    if (reason && !/^ได้รับคำสั่ง/.test(reason)) reason = 'ได้รับคำสั่งให้' + reason;
+    reason = reason.replace(/^ได้รับคำสั่งให้\s*/, '');
+    var letter = '<div class="page rp-page rp-parent-letter" data-pdf-width="760"><div class="rp-letter-head"><div>ที่ </div><img src="assets/krut.png" alt="ตราครุฑ"><div class="rp-letter-addr">' + esc(college) + (st.college_address ? '<br>' + esc(thNum(st.college_address)) : '') + '</div></div><p style="margin:0 0 26px">&nbsp;</p>' +
+      '<p><b class="rp-memo-label">เรื่อง</b> ขออนุญาตให้นักศึกษามาเรียนชดเชย</p><p><b>เรียน</b> ผู้ปกครองนาย/นางสาว' + dots(45) + 'นักศึกษา ระดับ' + (lv.length === 1 ? ' ' + esc(lv[0]) + ' ' : dots(18)) + 'ชั้นปีที่' + (yr.length === 1 ? ' ' + esc(thNum(yr[0])) : dots(12)) + (groupsText ? ' กลุ่ม ' + esc(thNum(groupsText)) : '') + '</p>' +
+      '<p class="rp-para">เนื่องด้วย ' + esc(t.name) + ' ครูประจำแผนกวิชา' + esc(dept) + ' ได้รับคำสั่งให้' + esc(thNum(reason)) + ' จึงไม่สามารถทำการสอนตามตารางสอนปกติได้</p>' +
+      '<p class="rp-para">' + esc(college) + ' จึงมีหนังสือขออนุญาตผู้ปกครอง อนุญาตให้นักศึกษากลุ่มดังกล่าวมาเรียนชดเชย ' + esc(from === to ? 'ในวันที่ ' + when : 'ระหว่างวันที่ ' + when) + ' เวลา ' + esc(thNum(times.join(', '))) + (f.place ? ' ณ ' + esc(thNum(f.place)) : '') + ' และผู้ปกครองทำการตรวจสอบการมาเรียนได้ที่ครู' + esc(tname) + ' เบอร์โทรศัพท์ ' + (f.phone ? esc(thNum(f.phone)) : dots(40)) + '</p>' +
+      '<p class="rp-para">จึงเรียนมาเพื่อโปรดทราบและหวังว่าคงจะได้รับความร่วมมือเป็นอย่างดี</p>' +
       '<div class="rp-center" style="margin:14px 0 34px">ขอแสดงความนับถือ</div><div class="rp-center" style="overflow-x: clip">' + rpSigLine(st.signer_director, 'ผู้อำนวยการ' + esc(college), window.Sig ? Sig.slot(st.signer_director) : '', '', '') + '</div><hr class="rp-dash" style="margin:16px 0">' +
       '<h3 class="rp-center">ใบตอบรับจากผู้ปกครอง</h3><p>ข้าพเจ้านาย/นาง/นางสาว................................................................ ผู้ปกครองนาย/นางสาว................................................................ นักศึกษาสาขางาน........................................... ระดับ..................... ชั้นปีที่.......... กลุ่ม.......... มีความเห็นสมควรว่า</p><p class="rp-center">☐ อนุญาต &nbsp;&nbsp;&nbsp;&nbsp; ☐ ไม่อนุญาตเนื่องจาก..........................................</p><div class="rp-center" style="margin-top:18px">ลงชื่อ' + rpDots + '<br>(' + rpDots + ')<br>ผู้ปกครองนักศึกษา</div></div>';
     var title = 'ขออนุญาตสอนชดเชย ' + (t.name || '') + ' ' + thLongDate(f.date);
@@ -1664,23 +1703,76 @@
     };
     var byName = function (list, f) { return sortBy(list, function (r) { return deptName(tDept(r.teacher_id)) + ' ' + tName(r.teacher_id) + ' ' + (f ? f(r) : ''); }); };
     var no = function (i) { return '<td class="text-end">' + (i + 1) + '</td>'; };
-    var body = '';
+    var body = '', drill = null;
+
+    // กดตัวเลขในภาพรวม: แสดงรายชื่อของแผนกและเรื่องนั้น (dep = '*' คือแถวรวม)
+    var showDrill = function (k, dep) {
+      var items = dep === '*' ? drill.total[k] : ((drill.deps[dep] || {})[k] || []);
+      var allDept = dep === '*', head, rows;
+      var dCol = function (id) { return allDept ? '<td>' + esc(deptName(id) || 'ไม่ระบุแผนก') + '</td>' : ''; };
+      var dHead = allDept ? ['แผนกวิชา'] : [];
+      if (k === 'subs') { // รวมต่อครู: ค้างบันทึกสอนแทน/ชดเชย กับค้างส่งรายงาน
+        var per = {};
+        items.forEach(function (r) { var p = per[r.teacher_id] = per[r.teacher_id] || { teacher_id: r.teacher_id, uncovered: 0, report: 0 }; p[r.kind]++; });
+        head = ['#ที่', 'ชื่อ-สกุล'].concat(dHead, ['#ค้างบันทึกสอนแทน/ชดเชย (คาบ)', '#ค้างส่งรายงานสอนชดเชย']);
+        rows = byName(Object.keys(per).map(function (t) { return per[t]; })).map(function (p, i) {
+          return '<tr>' + no(i) + '<td>' + esc(tName(p.teacher_id)) + '</td>' + dCol(tDept(p.teacher_id)) + '<td class="text-end">' + (p.uncovered || '-') + '</td><td class="text-end">' + (p.report || '-') + '</td></tr>';
+        });
+      } else if (k === 'visits') {
+        head = ['#ที่', 'ครูผู้สอน'].concat(dHead, ['วิชาออกฝึกงาน', 'กลุ่ม']);
+        rows = sortBy(items, function (r) { return deptName(r.dep) + ' ' + (r.teacher_id ? tName(r.teacher_id) : 'ฮ'); }).map(function (r, i) {
+          return '<tr>' + no(i) + '<td>' + (r.teacher_id ? esc(tName(r.teacher_id)) : '<span class="text-danger">ยังไม่กำหนดครู</span>') + '</td>' + dCol(r.dep) + '<td>' + course(r.u.course_id) + '</td><td>' + groups(r.u.group_ids) + '</td></tr>';
+        });
+      } else if (k === 'covers') {
+        head = ['#ที่', 'แผนกวิชา', 'สถานะ'];
+        rows = sortBy(items, function (r) { return deptName(r.department_id); }).map(function (r, i) {
+          return '<tr>' + no(i) + '<td>' + esc(deptName(r.department_id)) + '</td><td><span class="badge text-bg-danger">ยังไม่ยืนยันส่งงบหน้า</span></td></tr>';
+        });
+      } else {
+        head = ['#ที่', 'ชื่อ-สกุล'].concat(dHead, ['สถานะ']);
+        rows = byName(items).map(function (r, i) {
+          var st = k === 'claims' ? (r.status === 'draft' ? '<span class="badge text-bg-warning">บันทึกแล้ว ยังไม่ยืนยันล็อก</span>' : '<span class="badge text-bg-danger">ยังไม่เริ่มทำเบิก</span>')
+            : (r.has_account ? 'ยังไม่อัปโหลดลายเซ็น' : '<span class="text-danger">ยังไม่มีบัญชีผู้ใช้</span>');
+          return '<tr>' + no(i) + '<td>' + esc(tName(r.teacher_id)) + '</td>' + dCol(tDept(r.teacher_id)) + '<td class="small">' + st + '</td></tr>';
+        });
+      }
+      var label = (FU_TABS.filter(function (t) { return t[0] === k; })[0] || [])[1];
+      var m = modal('<h3>' + esc(label) + ' · ' + esc(allDept ? (dept ? 'แผนกวิชา' + deptName(dept) : 'ทุกแผนกวิชา') : 'แผนกวิชา' + (deptName(dep) || 'ไม่ระบุแผนก')) + '</h3>' +
+        '<p class="small muted">' + rows.length + ' ' + (k === 'covers' ? 'แผนก' : k === 'visits' ? 'รายการ' : 'คน') + '</p><div style="max-height:60vh;overflow:auto">' + table(head, rows, 'ไม่มีรายการค้าง') + '</div>' +
+        '<div class="actions"><button class="btn" type="button" onclick="closeModal()">ปิด</button><button class="btn pri" type="button" id="fuMore">ดูรายละเอียดทั้งหมด</button></div>', true);
+      $j('#fuMore', m).on('click', function () {
+        closeModal(); FU.tab = k;
+        if (!d.my_dept && dep !== '*') FU.dept = dep;
+        fuDraw(el);
+      });
+    };
 
     if (FU.tab === 'overview') {
       var deps = {};
-      var add = function (dep, k) { dep = String(dep || ''); (deps[dep] = deps[dep] || { claims: 0, subs: 0, visits: 0, covers: 0, sigs: 0 })[k]++; };
-      L.claims.forEach(function (r) { add(tDept(r.teacher_id), 'claims'); });
-      L.uncovered.concat(L.reports).forEach(function (r) { add(tDept(r.teacher_id), 'subs'); });
-      L.visits.forEach(function (r) { add(r.dep, 'visits'); });
-      L.covers.forEach(function (r) { add(r.department_id, 'covers'); });
-      L.sigs.forEach(function (r) { add(tDept(r.teacher_id), 'sigs'); });
-      var keys = ['claims', 'subs', 'visits', 'covers', 'sigs'], total = { claims: 0, subs: 0, visits: 0, covers: 0, sigs: 0 };
-      var cell = function (n) { return '<td class="text-end' + (n ? ' text-danger fw-bold' : ' text-success') + '">' + (n || '✓') + '</td>'; };
+      // เก็บรายการไว้ด้วย เพื่อกดตัวเลขแล้วดูรายชื่อของแผนกนั้นได้ทันที
+      var add = function (dep, k, r) { dep = String(dep || ''); (deps[dep] = deps[dep] || { claims: [], subs: [], visits: [], covers: [], sigs: [] })[k].push(r); };
+      // แสดงแผนกที่มีครูทุกแผนก แม้ส่งงานครบแล้ว (ทุกช่องเป็น ✓)
+      Object.keys(IDX.Teachers || {}).forEach(function (id) {
+        var dep = tDept(id);
+        if (dep && inDept(dep) && !deps[dep]) deps[dep] = { claims: [], subs: [], visits: [], covers: [], sigs: [] };
+      });
+      L.claims.forEach(function (r) { add(tDept(r.teacher_id), 'claims', r); });
+      L.uncovered.forEach(function (r) { add(tDept(r.teacher_id), 'subs', { teacher_id: r.teacher_id, kind: 'uncovered' }); });
+      L.reports.forEach(function (r) { add(tDept(r.teacher_id), 'subs', { teacher_id: r.teacher_id, kind: 'report' }); });
+      L.visits.forEach(function (r) { add(r.dep, 'visits', r); });
+      L.covers.forEach(function (r) { add(r.department_id, 'covers', r); });
+      L.sigs.forEach(function (r) { add(tDept(r.teacher_id), 'sigs', r); });
+      var keys = ['claims', 'subs', 'visits', 'covers', 'sigs'], total = { claims: [], subs: [], visits: [], covers: [], sigs: [] };
+      var cell = function (items, dep, k) {
+        var n = items.length;
+        return '<td class="text-end' + (n ? ' text-danger fw-bold' : ' text-success') + '"' + (n ? ' role="button" title="กดเพื่อดูรายชื่อ" style="text-decoration:underline dotted;cursor:pointer" data-fc="' + k + '" data-fdep="' + esc(dep) + '"' : '') + '>' + (n || '✓') + '</td>';
+      };
       var list = sortBy(Object.keys(deps), function (k) { return k ? deptName(k) || k : 'ฮ'; });
-      body = '<p class="small muted mb-2">ตัวเลขคือจำนวนรายการที่ยังค้าง (✓ = ไม่มีค้าง) กดแท็บด้านบนเพื่อดูรายชื่อ</p>' +
+      drill = { deps: deps, total: total };
+      body = '<p class="small muted mb-2">ตัวเลขคือจำนวนรายการที่ยังค้าง (✓ = ไม่มีค้าง) กดที่ตัวเลขเพื่อดูรายชื่อ</p>' +
         table(['แผนกวิชา', '#ยังไม่ทำเบิก (คน)', '#สอนแทน/ชดเชยค้าง (รายการ)', '#ยังไม่นิเทศ (วิชาออกฝึกงาน)', '#ยังไม่ส่งงบหน้า', '#ยังไม่มีลายเซ็น (คน)'],
-          list.map(function (k) { keys.forEach(function (x) { total[x] += deps[k][x]; }); return '<tr><td>' + esc(k ? deptName(k) || k : 'ไม่ระบุแผนก') + '</td>' + keys.map(function (x) { return cell(deps[k][x]); }).join('') + '</tr>'; })
-            .concat(list.length ? ['<tr class="fw-bold"><td>รวม</td>' + keys.map(function (x) { return cell(total[x]); }).join('') + '</tr>'] : []),
+          list.map(function (k) { keys.forEach(function (x) { total[x] = total[x].concat(deps[k][x]); }); return '<tr><td>' + esc(k ? deptName(k) || k : 'ไม่ระบุแผนก') + '</td>' + keys.map(function (x) { return cell(deps[k][x], k, x); }).join('') + '</tr>'; })
+            .concat(list.length ? ['<tr class="fw-bold"><td>รวม</td>' + keys.map(function (x) { return cell(total[x], '*', x); }).join('') + '</tr>'] : []),
           'ทุกแผนกส่งงานครบแล้ว') +
         (!dept && d.signatures.signers.length ? '<p class="small text-danger mt-2 mb-0">ผู้ลงนามในหน้าตั้งค่าที่ยังไม่มีลายเซ็น ' + d.signatures.signers.length + ' คน (ดูแท็บ "ยังไม่มีลายเซ็น")</p>' : '');
     } else if (FU.tab === 'claims') {
@@ -1728,6 +1820,7 @@
       '<ul class="nav nav-pills flex-wrap gap-1 mt-2">' + tabs + '</ul></div>' +
       '<div class="card"><h3 class="mb-1">รายงานติดตามการส่งงาน: ' + esc(title) + '</h3><p class="small muted mb-2">ภาคเรียน ' + esc(semLabel(S.sem)) + ' · ' + esc(roundText) + ' · ' + esc(dept ? 'แผนกวิชา' + deptName(dept) : 'ทุกแผนกวิชา') + ' · ข้อมูล ณ ' + esc(thDate(d.today)) + '</p>' + body + '</div>');
     $j(el).find('[data-fu]').on('click', function () { FU.tab = $j(this).data('fu'); fuDraw(el); });
+    $j(el).find('[data-fc]').on('click', function () { showDrill(this.getAttribute('data-fc'), this.getAttribute('data-fdep')); });
     $j('#fuD').on('change', function () { FU.dept = this.value; fuDraw(el); });
     $j('#fuR').on('change', function () { FU.round = this.value; VIEWS.followup(el); });
     $j('#fuReload').on('click', function () { VIEWS.followup(el); });
