@@ -659,9 +659,11 @@
   window.subTeachingReportForm = function (rows, courseLabel, allRows) {
     if (!rows.length) return;
     // เลือกวันที่รายงานได้ (เช่น รายงานเฉพาะวันที่ 28) โดยเปิดฟอร์มใหม่ด้วยรายการของวันนั้น
-    var allR = allRows || rows, curDay = allRows && rows.length !== allRows.length ? rows[0].date : '';
+    var allR = allRows || rows, inUse = {}; rows.forEach(function (r) { inUse[r.id] = 1; });
+    // วันที่ในตัวเลือกแสดงเป็น "เลือกอยู่" เมื่อรายการที่ใช้ตรงกับรายการของวันนั้นพอดี ถ้าติ๊กเลือกเองจะแสดง "เลือกเอง"
+    var curDay = rows.length === allR.length ? '' : (function () { var d = rows[0].date, same = allR.filter(function (r) { return r.date === d; }); return same.length === rows.length && rows.every(function (r) { return r.date === d; }) ? d : '-'; })();
     var repDays = allR.map(function (r) { return r.date; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).sort();
-    var dayPickHtml = repDays.length > 1 ? '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><label class="form-label mb-0" for="srDay"><b>เลือกวันที่รายงาน</b></label><select id="srDay" class="form-select" style="width:auto"><option value="">ทุกวัน (' + allR.length + ' รายการ)</option>' +
+    var dayPickHtml = repDays.length > 1 ? '<div class="d-flex flex-wrap gap-2 align-items-center mb-2"><label class="form-label mb-0" for="srDay"><b>เลือกวันที่รายงาน</b></label><select id="srDay" class="form-select" style="width:auto">' + (curDay === '-' ? '<option value="-" selected disabled>เลือกเอง ' + rows.length + ' รายการ</option>' : '') + '<option value="">ทุกวัน (' + allR.length + ' รายการ)</option>' +
       repDays.map(function (d) { var n = allR.filter(function (r) { return r.date === d; }).length; return '<option value="' + esc(d) + '"' + (d === curDay ? ' selected' : '') + '>' + esc(dayLabel(d)) + ' (' + n + ' รายการ)</option>'; }).join('') + '</select></div>' : '';
     var first = rows[0], t = IDX.Teachers[first.teacher_id] || {};
     // ภาพและเนื้อหาแยกตามรายวิชาของแต่ละกลุ่มเรียน สอนกี่ครั้งก็ใช้ชุดเดียวกันของวิชานั้น
@@ -672,7 +674,7 @@
       partOf[k].rows.push(r);
     });
     var m = modal('<h3>รายงานการสอนแทน / สอนชดเชย</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ เลือกรูปแบบเอกสารได้โดยไม่เปลี่ยนประเภทรายการในระบบ หลังสร้างรายงานแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + dayPickHtml +
-      '<div class="alert alert-info"><b>รายวิชาชุดเดียวกับใบขออนุญาต</b><ul class="mb-0">' + rows.map(function (r) { var c = courseOf(r.course_id); return '<li>' + esc(c.code + ' ' + c.name) + ' · ' + esc(groupCode(r.group_id)) + ' · ' + esc(dayLabel(r.date)) + ' · ' + periodLabel(r.start, r.length) + '</li>'; }).join('') + '</ul></div>' +
+      '<div class="alert alert-info"><b>รายวิชาชุดเดียวกับใบขออนุญาต</b>' + (allR.length > 1 ? ' <span class="small">(ติ๊กเฉพาะรายการที่จะรายงาน)</span>' : '') + '<ul class="mb-0' + (allR.length > 1 ? ' list-unstyled' : '') + '">' + allR.map(function (r) { var c = courseOf(r.course_id), txt = esc(c.code + ' ' + c.name) + ' · ' + esc(groupCode(r.group_id)) + ' · ' + esc(dayLabel(r.date)) + ' · ' + periodLabel(r.start, r.length); return '<li>' + (allR.length > 1 ? '<label class="d-flex gap-2 align-items-start"><input type="checkbox" data-sr-row="' + esc(r.id) + '"' + (inUse[r.id] ? ' checked' : '') + ' style="width:auto;margin-top:5px"><span>' + txt + '</span></label>' : txt) + '</li>'; }).join('') + '</ul></div>' +
       '<div class="form-grid"><div><label class="form-label">รูปแบบรายงาน</label><select id="srKind" class="form-select"><option value="sub">การสอนแทน</option><option value="makeup">การสอนชดเชย</option></select></div><div><label class="form-label">วันที่บันทึกข้อความ</label><input id="srDate" type="date" class="form-control"></div><div><label class="form-label">เลขที่บันทึกข้อความ</label><input id="srNo" class="form-control"></div><div><label class="form-label">ตำแหน่งผู้รายงาน</label><input id="srRank" class="form-control" value="' + esc(rankText(t.position)) + '"></div></div>' +
       '<label class="form-label mt-2">เหตุผล / รายละเอียดการมอบหมาย</label><textarea id="srReason" class="form-control" rows="2">' + esc(subReasonText(rows)) + '</textarea>' +
       '<p class="small muted mt-2 mb-1">บันทึกข้อความรวมเป็นใบเดียว ส่วนภาพประกอบและเนื้อหาแยกเป็นหน้าของแต่ละรายวิชา กรอกทีละวิชาแล้วกด <b>บันทึกรายวิชานี้</b> เก็บไว้ทำต่อภายหลังได้ วิชาที่บันทึกแล้วนับว่ารายงานแล้ว เมื่อครบทุกวิชาจึงกดสร้างรายงานฉบับรวม</p>' +
@@ -686,6 +688,14 @@
       '<div class="actions mt-2"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="srGo">สร้างรายงาน</button></div>', true);
     $j('#srDay', m).on('change', function () {
       var d = this.value, use = d ? allR.filter(function (r) { return r.date === d; }) : allR;
+      closeModal();
+      window.subTeachingReportForm(use, courseLabel, allR);
+    });
+    // ติ๊กเลือกทีละรายการ (เช่น วันเดียวกันมี 3 รายการ แต่รายงานเพียง 2 รายการ)
+    $j(m).find('[data-sr-row]').on('change', function () {
+      var ids = {}; $j(m).find('[data-sr-row]:checked').each(function () { ids[this.getAttribute('data-sr-row')] = 1; });
+      var use = allR.filter(function (r) { return ids[r.id]; });
+      if (!use.length) { this.checked = true; return toast('กรุณาเลือกอย่างน้อย 1 รายการ', 1); }
       closeModal();
       window.subTeachingReportForm(use, courseLabel, allR);
     });
