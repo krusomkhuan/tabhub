@@ -226,6 +226,33 @@ var Ot = (function () {
   }
 
   /**
+   * ยืมคาบภาระข้ามระดับ (ต้องตรงกับ ot_load_share ใน ot.php)
+   * ระดับที่เบิกแต่ภาระไม่ครบ (เช่น มีวันหยุด) นับคาบที่เลือกเป็นภาระของอีกระดับ ส่วนที่เกินภาระของระดับนั้น มาเป็นคาบในได้
+   * ไม่เปลี่ยนการคิดเงิน: คืน {lent: {key: ระดับที่ยืม}, borrowed: {level: จำนวนคาบ}}
+   */
+  function loadShare(items, sel, sch) {
+    var own = {}, extra = {}, claims = {}, res = { lent: {}, borrowed: {} };
+    LEVELS.forEach(function (l) { own[l] = []; claims[l] = false; res.borrowed[l] = 0; });
+    items.forEach(function (it) {
+      if (it.absent || it.blocked || !own[it.level]) return;
+      var v = sel[it.key] || '';
+      if (v === 'L') own[it.level].push(it);
+      if (v === 'C') claims[it.level] = true;
+    });
+    var cmp = function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; };
+    var on = function (l) { return sch.levels[l] && sch.levels[l].enabled; };
+    LEVELS.forEach(function (l) { own[l].sort(cmp); var need = on(l) && claims[l] ? n(sch.levels[l].load) : 0; extra[l] = own[l].slice(Math.min(need, own[l].length)); });
+    LEVELS.forEach(function (l) {
+      if (!on(l) || !claims[l]) return;
+      var short = n(sch.levels[l].load) - own[l].length;
+      LEVELS.forEach(function (o) {
+        while (o !== l && short > 0 && extra[o].length) { var it = extra[o].shift(); res.lent[it.key] = l; res.borrowed[l]++; short--; }
+      });
+    });
+    return res;
+  }
+
+  /**
    * ตรวจและคิดเงินของ 1 สัปดาห์
    * sel: {key: 'L'|'C'}, ph: {course_id|group_id: true} (เปิดเบิกรายหัว)
    * คืน {byLevel, claimHours, amount, errors[], warnings[], paid:{level: hours}}
@@ -256,6 +283,9 @@ var Ot = (function () {
       var q = ctx && ctx.subQuota ? ctx.subQuota[sid] : undefined;
       if (q !== undefined && subUsed[sid] > q) res.errors.push('สอนแทนเบิก ' + subUsed[sid] + ' ชม. เกินสิทธิ์คงเหลือของครูผู้สอนเดิม (' + q + ' ชม.) — ระเบียบข้อ 8');
     });
+    var share = loadShare(items, sel, sch);
+    res.lent = share.lent;
+    LEVELS.forEach(function (l) { res.byLevel[l].borrowed = share.borrowed[l]; });
     var free = sch.cap_method === 'free';
     var totalCap = sch.cap_method === 'none' ? 999 : Math.min(sch.total_cap || 999, cap);
     if (sch.cap_method === 'none' && cap < 12) totalCap = cap;
@@ -266,7 +296,7 @@ var Ot = (function () {
       if (!L.enabled) { res.errors.push('แบบการเบิกนี้ไม่ได้เปิดใช้ระดับ ' + LEVEL_TH[l]); return; }
       if (claim) levelsClaimed++;
       if (free) return;
-      if (claim && B.load < L.load) res.errors.push(LEVEL_TH[l] + ': ภาระยังไม่ครบ (' + B.load + '/' + L.load + ' ชม.) — ต้องครบก่อนจึงเบิกได้');
+      if (claim && B.load + B.borrowed < L.load) res.errors.push(LEVEL_TH[l] + ': ภาระยังไม่ครบ (' + (B.load + B.borrowed) + '/' + L.load + ' ชม.) — ต้องครบก่อนจึงเบิกได้ (เลือกคาบของอีกระดับเป็นภาระเพื่อนับเป็นคาบในได้)');
       if (L.max && claim > L.max) res.errors.push(LEVEL_TH[l] + ': เบิกเกินสูงสุดของระดับ (' + claim + '/' + L.max + ' ชม.)');
     });
     if (!free && levelsClaimed > 1) LEVELS.forEach(function (l) {
@@ -319,6 +349,16 @@ var Ot = (function () {
       var L = sch.levels[it.level]; if (!L || !L.enabled) return;
       if (cnt[it.level].L < L.load && !it.sub) { sel[it.key] = 'L'; cnt[it.level].L++; }
     });
+    // ภาระไม่ครบ (เช่น มีวันหยุด) แต่ยังมีคาบที่เบิกได้: ยืมคาบปกติของอีกระดับมานับเป็นคาบใน
+    LEVELS.forEach(function (l) {
+      var L = sch.levels[l]; if (!L || !L.enabled || sch.cap_method === 'free') return;
+      var short = n(L.load) - cnt[l].L;
+      if (short <= 0 || !usable.some(function (it) { return it.level === l && !sel[it.key] && !it.pending && !it.no_claim; })) return;
+      usable.forEach(function (it) {
+        if (short <= 0 || it.level === l || sel[it.key] || it.sub || !sch.levels[it.level] || !sch.levels[it.level].enabled) return;
+        sel[it.key] = 'L'; cnt[l].L++; short--;
+      });
+    });
     // ระดับที่อัตราสูงกว่าเบิกก่อน (ได้ประโยชน์สูงสุดภายใต้กติกา)
     var order = LEVELS.slice().sort(function (a, b) { return (sch.levels[b].rate || 0) - (sch.levels[a].rate || 0); });
     var total = 0;
@@ -362,6 +402,6 @@ var Ot = (function () {
   return {
     LEVELS: LEVELS, LEVEL_TH: LEVEL_TH, METHOD_TH: METHOD_TH, EMPLOY_TH: EMPLOY_TH,
     levelOf: levelOf, kindOf: kindOf, scheme: scheme, serviceYears: serviceYears, personalCap: personalCap,
-    weeksOf: weeksOf, hoursFor: hoursFor, evalWeek: evalWeek, autoSelect: autoSelect, bahtText: bahtText, perHeadRule: perHeadRule, ymd: ymd, parse: parse, dow: dow
+    weeksOf: weeksOf, hoursFor: hoursFor, evalWeek: evalWeek, loadShare: loadShare, autoSelect: autoSelect, bahtText: bahtText, perHeadRule: perHeadRule, ymd: ymd, parse: parse, dow: dow
   };
 })();

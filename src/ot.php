@@ -244,6 +244,35 @@ function ot_per_head_rule(array $it, array $rules, ?array $course): ?array {
  * ตรวจและคิดเงินของ 1 สัปดาห์
  * sel: {key: 'L'|'C'}, ph: {course_id|group_id: true} (เปิดเบิกรายหัว)
  */
+/**
+ * ยืมคาบภาระข้ามระดับ (ต้องตรงกับ Ot.loadShare ใน OtCore.js)
+ * ระดับที่เบิกแต่ภาระไม่ครบ (เช่น มีวันหยุด) นับคาบภาระส่วนที่เกินของอีกระดับมาเป็นคาบในได้ ไม่เปลี่ยนการคิดเงิน
+ */
+function ot_load_share(array $items, array $sel, array $sch): array {
+  $own = []; $extra = []; $claims = []; $res = ['lent' => [], 'borrowed' => []];
+  foreach (OT_LEVELS as $l) { $own[$l] = []; $claims[$l] = false; $res['borrowed'][$l] = 0; }
+  foreach ($items as $it) {
+    if (js_true($it['absent']) || js_true($it['blocked']) || !isset($own[$it['level']])) continue;
+    $v = $sel[$it['key']] ?? '';
+    if ($v === 'L') $own[$it['level']][] = $it;
+    if ($v === 'C') $claims[$it['level']] = true;
+  }
+  $on = fn($l) => !empty($sch['levels'][$l]['enabled']);
+  foreach (OT_LEVELS as $l) {
+    stable_usort($own[$l], fn($a, $b) => strcmp($a['date'], $b['date']) ?: ((int)$a['period'] <=> (int)$b['period']));
+    $need = $on($l) && $claims[$l] ? (int)num($sch['levels'][$l]['load']) : 0;
+    $extra[$l] = array_slice($own[$l], min($need, count($own[$l])));
+  }
+  foreach (OT_LEVELS as $l) {
+    if (!$on($l) || !$claims[$l]) continue;
+    $short = (int)num($sch['levels'][$l]['load']) - count($own[$l]);
+    foreach (OT_LEVELS as $o) {
+      while ($o !== $l && $short > 0 && $extra[$o]) { $it = array_shift($extra[$o]); $res['lent'][$it['key']] = $l; $res['borrowed'][$l]++; $short--; }
+    }
+  }
+  return $res;
+}
+
 function ot_eval_week(array $items, array $sel, array $ph, array $sch, $cap, array $ctx): array {
   $res = ['byLevel' => [], 'errors' => [], 'warnings' => [], 'amount' => 0, 'claimHours' => 0, 'perHeadAmount' => 0, 'paid' => []];
   foreach (OT_LEVELS as $l) $res['byLevel'][$l] = ['taught' => 0, 'load' => 0, 'claim' => 0, 'perhead' => 0];
@@ -269,6 +298,8 @@ function ot_eval_week(array $items, array $sel, array $ph, array $sch, $cap, arr
     $q = $ctx['subQuota'][$sid] ?? null;
     if ($q !== null && $used > $q) $res['errors'][] = 'สอนแทนเบิก ' . $used . ' ชม. เกินสิทธิ์คงเหลือของครูผู้สอนเดิม (' . $q . ' ชม.) — ระเบียบข้อ 8';
   }
+  $share = ot_load_share($items, $sel, $sch);
+  foreach (OT_LEVELS as $l) $res['byLevel'][$l]['borrowed'] = $share['borrowed'][$l];
   $method = $sch['cap_method'];
   $free = $method === 'free';
   $totalCap = $method === 'none' ? 999 : min($sch['total_cap'] ?: 999, $cap);
@@ -280,7 +311,7 @@ function ot_eval_week(array $items, array $sel, array $ph, array $sch, $cap, arr
     if (!$L['enabled']) { $res['errors'][] = 'แบบการเบิกนี้ไม่ได้เปิดใช้ระดับ ' . OT_LEVEL_TH[$l]; continue; }
     if ($claim) $levelsClaimed++;
     if ($free) continue;
-    if ($claim && $B['load'] < $L['load']) $res['errors'][] = OT_LEVEL_TH[$l] . ': ภาระยังไม่ครบ (' . $B['load'] . '/' . $L['load'] . ' ชม.) — ต้องครบก่อนจึงเบิกได้';
+    if ($claim && $B['load'] + $B['borrowed'] < $L['load']) $res['errors'][] = OT_LEVEL_TH[$l] . ': ภาระยังไม่ครบ (' . ($B['load'] + $B['borrowed']) . '/' . $L['load'] . ' ชม.) — ต้องครบก่อนจึงเบิกได้ (เลือกคาบของอีกระดับเป็นภาระเพื่อนับเป็นคาบในได้)';
     if ($L['max'] && $claim > $L['max']) $res['errors'][] = OT_LEVEL_TH[$l] . ': เบิกเกินสูงสุดของระดับ (' . $claim . '/' . $L['max'] . ' ชม.)';
   }
   if (!$free && $levelsClaimed > 1) foreach (OT_LEVELS as $l) {

@@ -258,7 +258,9 @@ function claimPrintHtml(d, sch, evaluated) {
     var w = x.week, r = x.result, sel = OT.sel[w.index] || {}, lv = (r.levels || {})[l] || { hours: 0, amount: 0, perhead: 0 };
     // 1) คาบติดกันของวิชา/กลุ่มเดียวกันในวันเดียวกัน = 1 ช่วง
     var cmp = function (a, b) { return a < b ? -1 : a > b ? 1 : 0; };
-    var items = w.items.filter(function (it) { return it.level === l; }).sort(function (a, b) { return cmp(a.date, b.date) || cmp(String(a.course_id), String(b.course_id)) || cmp(String(a.group_id), String(b.group_id)) || cmp(a.sub, b.sub) || a.period - b.period; });
+    // คาบของอีกระดับ (ปวช./ปวส.) ที่ไม่ได้เลือกเบิก แสดงในช่องจำนวนคาบสอนด้วย แต่ไม่นำมาคำนวณเบิก
+    var pair = { vc: 1, vs: 1 }, other = function (it) { return it.level !== l && pair[it.level] && pair[l] && sel[it.key] !== 'C'; };
+    var items = w.items.filter(function (it) { return it.level === l || other(it); }).sort(function (a, b) { return cmp(a.date, b.date) || cmp(String(a.course_id), String(b.course_id)) || cmp(String(a.group_id), String(b.group_id)) || cmp(a.sub, b.sub) || a.period - b.period; });
     var runs = [];
     items.forEach(function (it) {
       var last = runs[runs.length - 1];
@@ -283,6 +285,7 @@ function claimPrintHtml(d, sch, evaluated) {
           var v = sel[it.key] || '';
           if (it.absent) { notes.push(it.absent); return; }
           if (it.blocked) notes.push('ห้ามเบิก: ' + it.blocked);
+          if (other(it)) { if (!it.blocked) load[it.level]++; return; }
           if (v === 'L' && !it.blocked) load[it.level === 'vc' ? 'vc' : 'vs']++;
           if (v === 'C' && valid(it) && !it.no_claim) {
             var ph = phRule(w, it);
@@ -455,7 +458,7 @@ function weekHtml(w, r, canEdit) {
   // สรุป
   var sch = schemeObj();
   h += '<div class="row small" style="margin-top:8px;gap:14px">' + Ot.LEVELS.filter(function (l) { return sch && sch.levels[l].enabled || (r.byLevel[l] && r.byLevel[l].taught); }).map(function (l) {
-    var B = r.byLevel[l] || {}; return '<span><b>' + LV[l] + '</b> สอน ' + (B.taught || 0) + ' · ภาระ ' + (B.load || 0) + (sch ? '/' + sch.levels[l].load : '') + ' · เบิก ' + ((B.claim || 0) + (B.perhead || 0)) + (r.paid && r.paid[l] !== (B.claim || 0) ? ' (จ่าย ' + r.paid[l] + ')' : '') + '</span>';
+    var B = r.byLevel[l] || {}; return '<span><b>' + LV[l] + '</b> สอน ' + (B.taught || 0) + ' · ภาระ ' + (B.load || 0) + (B.borrowed ? '+' + B.borrowed + ' (ยืมคาบอีกระดับ)' : '') + (sch ? '/' + sch.levels[l].load : '') + ' · เบิก ' + ((B.claim || 0) + (B.perhead || 0)) + (r.paid && r.paid[l] !== (B.claim || 0) ? ' (จ่าย ' + r.paid[l] + ')' : '') + '</span>';
   }).join('') + '<span class="grow"></span><b>เบิก ' + r.claimHours + ' ชม. · ' + money(r.amount) + ' บาท</b></div>';
   if (r.errors.length) h += '<ul class="problems small">' + r.errors.map(function (e) { return '<li class="hard">' + esc(e) + '</li>'; }).join('') + '</ul>';
   if (r.warnings.length) h += '<ul class="problems small">' + r.warnings.map(function (e) { return '<li class="soft">' + esc(e) + '</li>'; }).join('') + '</ul>';
