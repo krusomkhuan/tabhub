@@ -24,7 +24,7 @@ const API_ALLOW = [
   'bootstrap', 'listTable', 'saveRow', 'deleteRow', 'bulkImport', 'saveSettings', 'copyPlans',
   'getSchedule', 'placeSession', 'removeSession', 'toggleLock', 'checkPlacement', 'runAutoSchedule', 'clearSchedule', 'getActivityLog',
   'teachingHours', 'progress', 'exportToSheet',
-  'otTeacherData', 'otSaveClaim', 'otUnlockClaim', 'otBulkLock', 'otSaveSub', 'otSubReport', 'otCancelSub', 'otListSubs', 'subDocList', 'subDocGet', 'subDocSave', 'subDocDelete', 'otAlerts', 'otDeptSummary', 'otSubmit', 'otSuggestSchemes',
+  'otTeacherData', 'otSaveClaim', 'otUnlockClaim', 'otBulkLock', 'otSaveSub', 'otSubReport', 'otCancelSub', 'otListSubs', 'otCheckSub', 'subDocList', 'subDocGet', 'subDocSave', 'subDocDelete', 'otAlerts', 'otDeptSummary', 'otSubmit', 'otSuggestSchemes',
   'importFromTAB', 'listTabSemesters',
   'teachReportImageAdd', 'teachReportImages', 'teachReportImageDelete', 'teachReportSlots', 'teachReportSave', 'teachReportList', 'teachReportReview', 'teachReportDelete', 'teachReportSummary',
   'superviseList', 'visitList', 'visitSave', 'visitDelete', 'visitImageAdd', 'visitImages', 'visitImageDelete', 'visitTeacherList', 'visitDocList', 'visitDocGet', 'visitDocSave', 'visitDocDelete', 'otCoverSheet', 'otCoverSim', 'otCoverApproval', 'otCoverConfirm', 'otCoverStatus', 'followupReport',

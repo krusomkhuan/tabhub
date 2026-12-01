@@ -646,8 +646,36 @@ function subModal(kind, edit) {
       return '<option value="' + esc(s.id) + '" data-len="' + s.length + '"' + (wp ? ' disabled' : '') + '>คาบ ' + Grid.periodRange(S.settings, s.start, s.length) + ' · ' + esc(courseOf(s.course_id).code + ' ' + courseOf(s.course_id).name) + ' · ' + esc(groupCode(s.group_id)) + (wp ? ' (ฝึกงาน/ทวิภาคี — ห้ามชดเชย)' : '') + '</option>';
     }).join('') : '<option value="">ไม่มีคาบสอนในวันนี้</option>';
     var o = $('#sbS').selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len;
+    checkDup();
   }
   $('#sbOD').onchange = fillSessions;
+  function buildRec() {
+    var rec = { round_id: OT.round, type: type(), reason: $('#sbWhy').value, original_teacher_id: $('#sbO').value, original_date: $('#sbOD').value, session_id: $('#sbS').value,
+      length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: type() === 'makeup' ? $('#sbMD').value : $('#sbOD').value, start: type() === 'makeup' ? $('#sbMS').value : '', note: $('#sbN').value };
+    if (edit) rec.id = edit.id;
+    return rec;
+  }
+  // ตรวจซ้ำกับรายการของทุกคน (รวมของครูคนอื่นที่ครูมองไม่เห็นในรายการ) ทุกครั้งที่เปลี่ยนวันที่/คาบ/เวลา
+  // ซ้ำ: ติดป้ายที่คาบเรียน บอกว่าซ้ำกับใคร และปิดปุ่มบันทึกจนกว่าจะเปลี่ยนวันเวลาใหม่
+  var dupSeq = 0;
+  function checkDup() {
+    var rec = buildRec(), seq = ++dupSeq;
+    if (!rec.original_date) { showDup(''); return; }
+    google.script.run.withSuccessHandler(function (r) {
+      if (seq !== dupSeq || !document.body.contains(m)) return;
+      $$('#sbS option', m).forEach(function (o) {
+        if (!o.value) return;
+        if (o.dataset.base === undefined) o.dataset.base = o.text;
+        var who = (r.taken || {})[o.value];
+        o.text = o.dataset.base + (who ? ' ⚠️ มีคนลงแล้ว (' + who.join(', ') + ')' : '');
+      });
+      showDup(r.msg || '');
+    }).withFailureHandler(function () {}).otCheckSub(S.token, rec);
+  }
+  function showDup(msg) {
+    $('#sbWarn').innerHTML = msg ? '<ul class="problems"><li><b>⚠️ บันทึกซ้ำไม่ได้</b><br>' + esc(msg) + '</li></ul>' : '';
+    $('#sbGo').disabled = !!msg;
+  }
   var me = String(S.me.teacher_id || '');
   // ครู: สอนชดเชยทำได้เฉพาะคาบของตนเอง · สอนแทน/ดูแลแทน บันทึกได้ทั้งครูที่ลา (เลือกผู้สอนแทน) และครูผู้สอนแทน (เลือกครูผู้สอนเดิม)
   // พิมพ์ชื่อครูเพื่อกรองรายการ แล้วเลือกคนแรกที่ตรงให้อัตโนมัติ (ตัวเลือกที่ล็อกไว้ไม่แสดง)
@@ -685,7 +713,8 @@ function subModal(kind, edit) {
       lockSelf();
     } else { $('#sbO').value = me; $('#sbO').disabled = true; origSearch.hidden = true; }
   }
-  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; };
+  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; checkDup(); };
+  ['#sbL', '#sbBy', '#sbMD', '#sbMS'].forEach(function (q) { $(q).addEventListener('change', checkDup); });
   if (edit) {
     // ใส่ข้อมูลของรายการเดิมลงฟอร์ม (เหตุผลที่ไม่อยู่ในตัวเลือกให้เพิ่มเป็นตัวเลือก)
     var why = $('#sbWhy');
@@ -700,18 +729,17 @@ function subModal(kind, edit) {
     if (isSub) $('#sbBy').value = String(edit.teacher_id || '');
     else { $('#sbMD').value = String(edit.date || '').slice(0, 10); $('#sbMS').value = String(edit.start || ''); }
     $('#sbN').value = edit.note || '';
+    checkDup();
   }
   $('#sbGo').onclick = function () {
-    var rec = { round_id: OT.round, type: type(), reason: $('#sbWhy').value, original_teacher_id: $('#sbO').value, original_date: $('#sbOD').value, session_id: $('#sbS').value,
-      length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: type() === 'makeup' ? $('#sbMD').value : $('#sbOD').value, start: type() === 'makeup' ? $('#sbMS').value : '', note: $('#sbN').value };
-    if (edit) rec.id = edit.id;
+    var rec = buildRec();
     if (type() === 'makeup' && (!rec.date || !rec.start)) return toast('ระบุวันที่และคาบที่สอนชดเชย', 1);
     api('otSaveSub', S.token, rec).then(function (r) {
       if (r.warnings.length) {
         modal('<h3>บันทึกแล้ว — โปรดตรวจสิทธิ์</h3><ul class="problems">' + r.warnings.map(function (w) { return '<li class="soft">' + esc(w) + '</li>'; }).join('') + '</ul><p class="small muted">ระบบจะไม่ให้ล็อกใบเบิกถ้าชั่วโมงสอนแทนที่เลือกเบิกเกินสิทธิ์</p><div class="actions"><button class="btn pri" onclick="closeModal()">ตกลง</button></div>');
       } else { closeModal(); toast('บันทึกแล้ว'); }
       listSubs();
-    });
+    }).catch(function (e) { var msg = (e && e.message) || ''; if (msg.indexOf('ซ้ำ') >= 0 || msg.indexOf('ชนกับ') >= 0) showDup(msg); });
   };
 }
 

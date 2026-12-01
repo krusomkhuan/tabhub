@@ -303,6 +303,8 @@ function api_otSaveSub($token = '', $rec = []) {
     $start = $type === 'makeup' ? num($rec['start'] ?? 0) : num(js_true($rec['start'] ?? '') ? $rec['start'] : $s['start']);
     $length = num(js_true($rec['length'] ?? '') ? $rec['length'] : $s['length']);
     if ($length > num($s['length'])) throw new Exception('จำนวนคาบเกินคาบเดิม');
+    $clash = ot_sub_conflict($recId, $s, $od, $type, $start, $length, $date, $teacherId);
+    if ($clash !== '') throw new Exception($clash);
     $warnings = [];
     if ($type === 'sub') {
       // ตรวจเพดานคงเหลือทั้งสองฝ่าย (Quota Check)
@@ -351,6 +353,78 @@ function api_otSaveSub($token = '', $rec = []) {
     log_action($me, $type === 'sub' ? 'บันทึกสอนแทน' : 'บันทึกสอนชดเชย', $newId);
     return ['ok' => true, 'warnings' => $warnings, 'id' => $newId];
   });
+}
+
+/**
+ * กันบันทึกซ้ำ คืนข้อความบอกว่าซ้ำกับใคร (ว่าง = ไม่ซ้ำ) ใช้ทั้งตอนบันทึก (ใน with_lock) และตอนตรวจล่วงหน้าในฟอร์ม
+ * 1) คาบเดิม (session + วันที่คาบเดิม) ที่มีคนลงไว้แล้ว ห้ามลงทับ
+ *    - สอนแทนด้วยกัน: ห้ามช่วงคาบทับกัน (แบ่งคาบยาวให้หลายคนได้ถ้าไม่ทับ)
+ *    - มีสอนชดเชยเกี่ยวข้อง: ไม่รู้ว่าชดเชยช่วงไหนของคาบเดิม จึงห้ามรวมจำนวนคาบเกินคาบเดิม
+ * 2) สอนชดเชย: วันเวลาที่จะสอนชดเชยต้องไม่ชนกับสอนแทน/ชดเชยอื่นของกลุ่มเรียนเดียวกันหรือครูคนเดียวกัน
+ */
+function ot_sub_conflict($recId, $s, $od, $type, $start, $length, $date, $teacherId) {
+  $rows = array_values(array_filter(readTable('OtSubs'), function ($r) use ($recId) {
+    return !(js_true($recId) && (string)$r['id'] === str($recId)) && !in_array((string)$r['status'], ['cancelled', 'deleted'], true);
+  }));
+  $total = $length;
+  foreach ($rows as $r) {
+    if ((string)$r['session_id'] !== (string)$s['id'] || substr((string)($r['original_date'] ?: $r['date']), 0, 10) !== $od) continue;
+    $total += num($r['length']);
+    $overlap = $type === 'sub' && $r['type'] === 'sub' && ot_overlap($start, $length, num($r['start']), num($r['length']));
+    if ($overlap || $total > num($s['length'])) return 'คาบเรียนนี้ของวันที่ ' . ot_th_date($od) . ' ซ้ำกับ' . ot_sub_who($r) . ' — กรุณาเปลี่ยนวันที่หรือคาบเรียนใหม่ (หากรายการเดิมผิด ให้ผู้บันทึกยกเลิกก่อน)';
+  }
+  if ($type === 'makeup' && js_true($date)) {
+    foreach ($rows as $r) {
+      if (substr((string)$r['date'], 0, 10) !== $date || !ot_overlap($start, $length, num($r['start']), num($r['length']))) continue;
+      $sameGroup = (string)$r['group_id'] === (string)$s['group_id'];
+      if (!$sameGroup && (string)$r['teacher_id'] !== str($teacherId)) continue;
+      return 'วันเวลาสอนชดเชย ' . ot_th_date($date) . ' คาบ ' . ot_period_label($start, $length) . ' ชนกับ' . ot_sub_who($r)
+        . ($sameGroup ? ' (กลุ่มเรียนเดียวกัน)' : ' (ครูคนเดียวกัน)') . ' — กรุณาเลือกวันที่หรือคาบที่สอนชดเชยใหม่';
+    }
+  }
+  return '';
+}
+function ot_overlap($a, $al, $b, $bl) { return $a < $b + $bl && $b < $a + $al; }
+function ot_th_date($ymd) { $p = explode('-', substr((string)$ymd, 0, 10)); return count($p) === 3 ? (int)$p[2] . '/' . (int)$p[1] . '/' . ((int)$p[0] + 543) : (string)$ymd; }
+function ot_period_label($start, $length) { $a = period_no($start); $b = period_no($start + $length - 1); return $a === $b ? (string)$a : $a . '-' . $b; }
+// อธิบายรายการเดิมว่าเป็นของใคร: ประเภท วิชา/กลุ่ม ครูเดิม ผู้สอน ผู้บันทึก และเวลาที่บันทึก
+function ot_sub_who($r) {
+  $t = idx_table('Teachers'); $c = idx_table('Courses')[(string)$r['course_id']] ?? []; $g = idx_table('Groups')[(string)$r['group_id']] ?? [];
+  $orig = $t[(string)$r['original_teacher_id']]['name'] ?? '-'; $by = $t[(string)$r['teacher_id']]['name'] ?? '-';
+  $txt = 'รายการ' . ($r['type'] === 'makeup' ? 'สอนชดเชย' : 'สอนแทน') . ' ' . trim(($c['code'] ?? '') . ' ' . (($g['code'] ?? '') ?: ($g['name'] ?? '')))
+    . ' ของครูผู้สอนเดิม ' . $orig . ($r['type'] === 'makeup' ? ' (สอนชดเชยวันที่ ' . ot_th_date($r['date']) . ' คาบ ' . ot_period_label(num($r['start']), num($r['length'])) . ')' : ' ผู้สอนแทน ' . $by);
+  if (js_true($r['created_by'] ?? '')) $txt .= ' บันทึกโดย ' . $r['created_by'];
+  if (js_true($r['created_at'] ?? '')) $txt .= ' เมื่อ ' . $r['created_at'];
+  return $txt;
+}
+
+// ตรวจซ้ำล่วงหน้าจากฟอร์ม (อ่านอย่างเดียว): ครูเห็นได้ว่าคาบไหนมีคนลงแล้วแม้รายการนั้นไม่ใช่ของตน
+function api_otCheckSub($token = '', $rec = []) {
+  auth_user($token);
+  $rec = (array)$rec;
+  $od = substr(str($rec['original_date'] ?? ''), 0, 10);
+  $taken = [];
+  if ($od !== '') {
+    $t = idx_table('Teachers');
+    foreach (readTable('OtSubs') as $r) {
+      if (in_array((string)$r['status'], ['cancelled', 'deleted'], true) || (js_true($rec['id'] ?? '') && (string)$r['id'] === str($rec['id']))) continue;
+      if (substr((string)($r['original_date'] ?: $r['date']), 0, 10) !== $od) continue;
+      $taken[(string)$r['session_id']][] = ($r['type'] === 'makeup' ? 'ชดเชยโดย ' : 'สอนแทนโดย ') . ($t[(string)$r['teacher_id']]['name'] ?? '-');
+    }
+  }
+  $s = null;
+  foreach (readTable('Sessions') as $x) if ((string)$x['id'] === str($rec['session_id'] ?? '')) { $s = $x; break; }
+  $msg = '';
+  if ($s && $od !== '') {
+    $type = ($rec['type'] ?? '') === 'makeup' ? 'makeup' : 'sub';
+    $start = $type === 'makeup' ? num($rec['start'] ?? 0) : num($s['start']);
+    $length = num(js_true($rec['length'] ?? '') ? $rec['length'] : $s['length']);
+    $date = $type === 'makeup' ? substr(str($rec['date'] ?? ''), 0, 10) : $od;
+    if ($type === 'makeup' && !js_true($rec['start'] ?? '')) $date = ''; // ยังไม่เลือกเวลาชดเชย ตรวจเฉพาะคาบเดิม
+    $teacherId = $type === 'makeup' ? str($rec['original_teacher_id'] ?? '') : str($rec['teacher_id'] ?? '');
+    $msg = ot_sub_conflict($rec['id'] ?? '', $s, $od, $type, $start, $length, $date, $teacherId);
+  }
+  return ['msg' => $msg, 'taken' => $taken];
 }
 
 function api_otSubReport($token = '', $id = '', $link = '', $done = true) {

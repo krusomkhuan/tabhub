@@ -24,7 +24,7 @@ const MENU_ACCESS = [
   'intern' => ['teacher', ['superviseList', 'visitList', 'visitSave', 'visitDelete', 'visitImageAdd', 'visitImages', 'visitImageDelete', 'visitTeacherList', 'visitDocList', 'visitDocGet', 'visitDocSave', 'visitDocDelete']],
   'intern-summary' => ['dept', ['superviseList']],
   'ot-claims' => ['teacher', ['otAlerts', 'otTeacherData', 'otSaveClaim', 'otUnlockClaim', 'otBulkLock']],
-  'ot-subs' => ['teacher', ['otSaveSub', 'otSubReport', 'otCancelSub', 'otListSubs', 'subDocList', 'subDocGet', 'subDocSave', 'subDocDelete']],
+  'ot-subs' => ['teacher', ['otSaveSub', 'otSubReport', 'otCancelSub', 'otListSubs', 'otCheckSub', 'subDocList', 'subDocGet', 'subDocSave', 'subDocDelete']],
   'ot-summary' => ['dept', ['otDeptSummary', 'otSubmit']],
   'ot-cover' => ['dept', ['otCoverSheet', 'otCoverSim', 'otCoverApproval', 'otCoverConfirm', 'otCoverStatus']],
   // ติดตามการส่งงาน (อ่านอย่างเดียว): ผู้บริหาร งานพัฒนาหลักสูตรฯ ผู้ดูแลระบบ ดูทุกแผนก / วิชาการแผนก ดูเฉพาะแผนกตัวเอง
