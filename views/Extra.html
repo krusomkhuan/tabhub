@@ -154,7 +154,7 @@
   var rpMemoHead = function (subject, no, date, unit) {
     var st = S.settings;
     var field = function (value) { return '<span class="rp-memo-field">' + esc(thNum(value || '')) + '</span>'; };
-    return '<div class="rp-memo-head"><img src="assets/krut.png" alt="ตราครุฑ"><h1>บันทึกข้อความ</h1></div><div class="rp-line rp-memo-line"><b class="rp-memo-label">ส่วนราชการ</b>' + field((unit ? unit + ' ' : '') + st.college_name) + '</div><div class="rp-memo-ref"><div class="rp-line rp-memo-line"><b class="rp-memo-label">ที่</b>' + field(no) + '</div><div class="rp-line rp-memo-line"><b class="rp-memo-label">วันที่</b>' + field(thLongDate(date)) + '</div></div><div class="rp-line rp-memo-line"><b class="rp-memo-label">เรื่อง</b>' + field(subject) + '</div><p class="rp-to">เรียน ผู้อำนวยการ' + esc(st.college_name) + '</p>';
+    return '<div class="rp-memo-head"><img src="assets/krut.png" alt="ตราครุฑ"><h1>บันทึกข้อความ</h1></div><div class="rp-line rp-memo-line"><b class="rp-memo-label">ส่วนราชการ</b>' + field((unit ? unit + ' ' : '') + st.college_name) + '</div><div class="rp-memo-ref"><div class="rp-line rp-memo-line"><b class="rp-memo-label">ที่</b>' + field(no) + '</div><div class="rp-line rp-memo-line"><b class="rp-memo-label">วันที่</b>' + field(date ? thLongDate(date) : '') + '</div></div><div class="rp-line rp-memo-line"><b class="rp-memo-label">เรื่อง</b>' + field(subject) + '</div><p class="rp-to">เรียน ผู้อำนวยการ' + esc(st.college_name) + '</p>';
   };
   /* ช่องเสนอตามสายงาน: หัวหน้าแผนกและงานหลักสูตรทางซ้าย รองฯ และผู้อำนวยการทางขวา */
   /* ผู้พิจารณายังไม่ได้อนุญาตตอนพิมพ์ จึงไม่ใส่ลายเซ็นในช่องนี้ ลายเซ็นขึ้นเฉพาะผู้ขออนุญาต */
@@ -186,7 +186,7 @@
   function subMemoHtml(kind, reports) {
     var first = reports[0], t = IDX.Teachers[first.teacher_id] || {}, rank = rankText(t.position), dept = deptName(t.department_id);
     var sorted = reports.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
-    var head = rpMemoHead(kind === 'makeup' ? 'รายงานผลการสอนชดเชย' : 'รายงานผลการสอนแทนและดูแลผู้เรียนแทน', first.memo_no, first.memo_date || first.date, dept ? 'แผนกวิชา' + dept : '');
+    var head = rpMemoHead(kind === 'makeup' ? 'รายงานผลการสอนชดเชย' : 'รายงานผลการสอนแทนและดูแลผู้เรียนแทน', first.memo_no, '', dept ? 'แผนกวิชา' + dept : '');
     var sign = '<div class="rp-sign-one">' + rpSign(t.name, 'ตำแหน่ง ' + rank) + '</div>';
     if (kind === 'makeup') {
       return '<div class="page rp-page rp-memo" data-pdf-width="760">' + head + '<p class="rp-para">' + esc(thNum(first.memo_reason || '')) + '</p><table class="rp-table"><thead><tr><th>วัน/เดือน/ปี</th><th>เวลาที่สอน</th><th>รหัส/ชื่อวิชา</th><th>เนื้อหา/เรื่องที่สอน</th><th>หมายเหตุ</th></tr></thead><tbody>' +
@@ -675,7 +675,7 @@
     });
     var m = modal('<h3>รายงานการสอนแทน / สอนชดเชย</h3><div id="sdSaved"></div><p class="small muted">' + esc(t.name) + ' · ' + rows.length + ' รายการ เลือกรูปแบบเอกสารได้โดยไม่เปลี่ยนประเภทรายการในระบบ หลังสร้างรายงานแล้วกดบันทึกเอกสารเพื่อเก็บไว้แก้ไขภายหลัง</p>' + dayPickHtml +
       '<div class="alert alert-info"><b>รายวิชาชุดเดียวกับใบขออนุญาต</b>' + (allR.length > 1 ? ' <span class="small">(ติ๊กเฉพาะรายการที่จะรายงาน)</span>' : '') + '<ul class="mb-0' + (allR.length > 1 ? ' list-unstyled' : '') + '">' + allR.map(function (r) { var c = courseOf(r.course_id), txt = esc(c.code + ' ' + c.name) + ' · ' + esc(groupCode(r.group_id)) + ' · ' + esc(dayLabel(r.date)) + ' · ' + periodLabel(r.start, r.length); return '<li>' + (allR.length > 1 ? '<label class="d-flex gap-2 align-items-start"><input type="checkbox" data-sr-row="' + esc(r.id) + '"' + (inUse[r.id] ? ' checked' : '') + ' style="width:auto;margin-top:5px"><span>' + txt + '</span></label>' : txt) + '</li>'; }).join('') + '</ul></div>' +
-      '<div class="form-grid"><div><label class="form-label">รูปแบบรายงาน</label><select id="srKind" class="form-select"><option value="sub">การสอนแทน</option><option value="makeup">การสอนชดเชย</option></select></div><div><label class="form-label">วันที่บันทึกข้อความ</label><input id="srDate" type="date" class="form-control"></div><div><label class="form-label">เลขที่บันทึกข้อความ</label><input id="srNo" class="form-control"></div><div><label class="form-label">ตำแหน่งผู้รายงาน</label><input id="srRank" class="form-control" value="' + esc(rankText(t.position)) + '"></div></div>' +
+      '<div class="form-grid"><div><label class="form-label">รูปแบบรายงาน</label><select id="srKind" class="form-select"><option value="sub">การสอนแทน</option><option value="makeup">การสอนชดเชย</option></select></div><div><label class="form-label">เลขที่บันทึกข้อความ</label><input id="srNo" class="form-control"></div><div><label class="form-label">ตำแหน่งผู้รายงาน</label><input id="srRank" class="form-control" value="' + esc(rankText(t.position)) + '"></div></div>' +
       '<label class="form-label mt-2">เหตุผล / รายละเอียดการมอบหมาย</label><textarea id="srReason" class="form-control" rows="2">' + esc(subReasonText(rows)) + '</textarea>' +
       '<p class="small muted mt-2 mb-1">บันทึกข้อความรวมเป็นใบเดียว ส่วนภาพประกอบและเนื้อหาแยกเป็นหน้าของแต่ละรายวิชา กรอกทีละวิชาแล้วกด <b>บันทึกรายวิชานี้</b> เก็บไว้ทำต่อภายหลังได้ วิชาที่บันทึกแล้วนับว่ารายงานแล้ว เมื่อครบทุกวิชาจึงกดสร้างรายงานฉบับรวม</p>' +
       parts.map(function (p, pi) {
@@ -700,7 +700,6 @@
       window.subTeachingReportForm(use, courseLabel, allR);
     });
     $j('#srKind', m).val(first.type === 'sub' ? 'sub' : 'makeup');
-    $j('#srDate', m).val(todayStr());
     savedDocsBox(m.querySelector('#sdSaved'), rows, 'sub_report');
     $j(m).find('[data-part]').on('change', function () {
       var p = parts[Number(this.getAttribute('data-part'))], pi = parts.indexOf(p);
@@ -766,14 +765,13 @@
       });
     }).catch(function () {});
     $j('#srGo', m).on('click', function () {
-      if (!val('#srDate')) return toast('กรุณาระบุวันที่บันทึกข้อความ', 1);
       var bad = '', info = {};
       parts.forEach(function (p, pi) { if (bad) return; var r = partInfo(p, pi); if (r.err) bad = r.err; else info[p.key] = r.info; });
       if (bad) return toast(bad, 1);
-      var f = { kind: val('#srKind'), date: val('#srDate'), no: val('#srNo'), rank: val('#srRank'), reason: val('#srReason'), parts: info };
+      var f = { kind: val('#srKind'), date: '', no: val('#srNo'), rank: val('#srRank'), reason: val('#srReason'), parts: info };
       closeModal();
       var el = document.getElementById('content'), view = S.view;
-      var title = 'รายงาน' + KIND[f.kind] + ' ' + (t.name || '') + (courseLabel ? ' วิชา ' + courseLabel : '') + ' ' + thLongDate(f.date);
+      var title = 'รายงาน' + KIND[f.kind] + ' ' + (t.name || '') + (courseLabel ? ' วิชา ' + courseLabel : '') + ' ' + thLongDate(rows.map(function (x) { return x.original_date; }).sort()[0]);
       docToolbar(el, subTeachingReportHtml(rows, f), title, view, true, docSaver(rows, 'sub_report', '', title));
     });
   };
