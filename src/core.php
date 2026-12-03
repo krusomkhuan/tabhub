@@ -28,6 +28,8 @@ const SCHEMA = [
   'PlcSlots'     => ['id', 'department_id', 'teacher_id', 'day', 'start', 'length'],
   'users'        => ['id', 'username', 'name', 'role', 'department_id', 'teacher_id', 'email', 'salt', 'pass_hash', 'active', 'avatar', 'menu_perms'],
   'ColorGroups'  => ['id', 'category', 'name', 'color', 'items', 'sort'],
+  // แบบประเมินความพึงพอใจต่อระบบ (ไม่ระบุตัวตน) respondent = student | teacher | executive, scores = {รหัสคำถาม: 0–5}
+  'SurveyResponses' => ['id', 'semester_id', 'respondent', 'scores', 'comment', 'created_at'],
   'IssueReports' => ['id', 'title', 'category', 'detail', 'status', 'reply', 'replied_by', 'reporter_id', 'reporter_name', 'created_at', 'updated_at'],
   'Log'          => ['time', 'user', 'action', 'detail'],
   'OtSchemes'    => ['id', 'name', 'group', 'total_cap', 'cap_method', 'sort',

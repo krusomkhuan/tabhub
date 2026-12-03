@@ -38,7 +38,7 @@ const EXEC_BLOCKED_APIS = [
   'teachReportImageAdd', 'teachReportImageDelete', 'teachReportSave', 'teachReportReview', 'teachReportDelete',
   'visitSave', 'visitDelete', 'visitImageAdd', 'visitImageDelete', 'visitDocSave', 'visitDocDelete',
   'windowCreateMissing', 'windowMove', 'windowSave', 'windowOpenNow', 'windowDelete',
-  'teachDocSave', 'teachDocReset', 'docFileSave', 'docFileDelete', 'planHourType', 'planHourAllocation', 'userPermSave',
+  'teachDocSave', 'teachDocReset', 'docFileSave', 'docFileDelete', 'planHourType', 'planHourAllocation', 'userPermSave', 'surveyConfig', 'surveyClear',
 ];
 /** เมนูที่มีไว้แก้ข้อมูลอย่างเดียว ผู้บริหารไม่ต้องเห็น */
 const EXEC_HIDDEN_MENUS = ['import', 'windows', 'user-perms'];

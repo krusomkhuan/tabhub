@@ -966,4 +966,59 @@
     .page.cover-page p.small { font-size: 13px; }
     .page.cover-page .cover-table { font-size: 15px; line-height: 1.05; }
   }
+  /* แบบประเมินความพึงพอใจ (หน้า ?page=survey และเมนูผลประเมิน) */
+  .sv-wrap { max-width: 760px; margin: 0 auto; padding: 16px 14px 24px; }
+  .sv-wrap .pub-hero { flex-wrap: nowrap; }
+  .sv-wrap .pub-hero h1 { font-size: 24px; }
+  .sv-req { color: var(--bad); }
+  .sv-sec h3 { color: var(--pri); }
+  .sv-q { border: 0; margin: 0; padding: 12px 0; border-top: 1px solid var(--line); min-width: 0; }
+  .sv-q:first-of-type { border-top: 0; padding-top: 0; }
+  .sv-q legend { float: left; width: 100%; font-size: 15px; font-weight: 500; margin-bottom: 8px; display: flex; gap: 8px; }
+  .sv-no { flex-shrink: 0; min-width: 24px; height: 24px; border-radius: 99px; background: var(--pri-soft); color: var(--pri); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .sv-scale { clear: both; display: grid; grid-template-columns: repeat(5, 1fr) .8fr; gap: 6px; }
+  .sv-opt, .sv-group { position: relative; margin: 0; cursor: pointer; }
+  .sv-opt input, .sv-group input { position: absolute; opacity: 0; pointer-events: none; }
+  .sv-opt { display: flex; flex-direction: column; align-items: center; padding: 6px 2px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); text-align: center; line-height: 1.15; transition: border-color .12s, background .12s; }
+  .sv-opt b { font-size: 18px; } .sv-opt small { font-size: 11px; color: var(--muted); }
+  .sv-opt:hover { border-color: var(--pri); }
+  .sv-opt:has(input:focus-visible), .sv-group:has(input:focus-visible) span { outline: 3px solid var(--pri-soft); outline-offset: 1px; }
+  .sv-v5 { --sv: #1f9d55; } .sv-v4 { --sv: #5bb36a; } .sv-v3 { --sv: #c9a227; } .sv-v2 { --sv: #e07b39; } .sv-v1 { --sv: #d33a3a; } .sv-na { --sv: #6b7385; }
+  .sv-opt:has(input:checked) { background: var(--sv); border-color: var(--sv); color: #fff; }
+  .sv-opt:has(input:checked) small { color: #fff; }
+  .sv-groups { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sv-group span { display: inline-block; padding: 9px 16px; border: 1.5px solid var(--line); border-radius: 99px; background: var(--card); font-weight: 500; }
+  .sv-group:has(input:checked) span { background: var(--pri); border-color: var(--pri); color: #fff; }
+  .sv-miss { box-shadow: 0 0 0 2px var(--bad) !important; border-radius: 10px; }
+  .sv-q.sv-miss { padding-left: 8px; padding-right: 8px; }
+  .sv-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .sv-submit { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 12px; }
+  .sv-submit .btn { padding: 10px 26px; font-size: 16px; }
+  .sv-done { text-align: center; padding: 36px 20px; }
+  .sv-done h2 { margin: 6px 0; } .sv-done-ic { font-size: 46px; }
+  @media (max-width: 520px) {
+    .sv-wrap .pub-hero { padding: 16px; gap: 12px; }
+    .sv-wrap .pub-hero img { width: 44px; height: 44px; }
+    .sv-wrap .pub-hero h1 { font-size: 19px; }
+    .sv-wrap .pub-hero p { font-size: 13px; }
+    .sv-scale { grid-template-columns: repeat(3, 1fr); }
+    .sv-submit { flex-direction: column-reverse; align-items: stretch; }
+  }
+  .svr-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .svr-kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow); }
+  .svr-kpi b { display: block; font-size: 28px; line-height: 1.2; } .svr-kpi span { color: var(--muted); font-size: 13px; }
+  .svr-kpi.main { background: var(--pri-soft); border-color: transparent; }
+  .svr-bar { position: relative; height: 8px; min-width: 80px; border-radius: 99px; background: var(--lock); overflow: hidden; }
+  .svr-bar i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--pri); }
+  table.svr td.num, table.svr th.num { text-align: right; white-space: nowrap; }
+  table.svr tr.svr-sec td { background: var(--pri-soft); font-weight: 700; }
+  table.svr tr.svr-total td { font-weight: 700; border-top: 2px solid var(--line); }
+  .svr-link { word-break: break-all; }
+  .svr-qr { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+  .svr-qr canvas { width: 260px; height: 260px; image-rendering: pixelated; background: #fff; padding: 10px; border-radius: 8px; }
+  .svr-print-title { display: none; }
+  @media print {
+    .svr-print-hide { display: none !important; }
+    .svr-print-title { display: block; }
+  }
 </style>

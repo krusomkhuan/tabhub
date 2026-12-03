@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>แจ้งปรับปรุงระบบ TabHub</title>
+<style>
+@font-face{font-family:Kanit;src:local('Kanit SemiBold'),local('Kanit-SemiBold');font-weight:600}
+@font-face{font-family:Kanit;src:local('Kanit Regular'),local('Kanit-Regular');font-weight:400}
+*{box-sizing:border-box}
+body{margin:0;background:#eef2f7;font-family:'Leelawadee UI',Tahoma,sans-serif;color:#1f2937}
+.page{width:1080px;padding:48px 56px 40px;background:#fff}
+.head{background:#1e3a8a;color:#fff;border-radius:22px;padding:30px 36px}
+.head small{font-size:24px;opacity:.85}
+.head h1{font-family:Kanit;font-weight:600;font-size:50px;line-height:1.25;margin:6px 0 4px}
+.head p{font-size:26px;margin:0;opacity:.95}
+h2{font-family:Kanit;font-weight:600;font-size:34px;margin:34px 0 12px;color:#1e3a8a;display:flex;align-items:center;gap:12px}
+.n{display:inline-flex;width:46px;height:46px;border-radius:50%;background:#1e3a8a;color:#fff;align-items:center;justify-content:center;font-size:26px}
+p,li{font-size:27px;line-height:1.6;margin:0}
+ul{margin:0;padding-left:34px}
+li{margin:4px 0}
+b{color:#111827}
+.box{border:2px solid #d1d5db;border-radius:16px;padding:18px 22px;background:#f9fafb}
+.mock{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.mock .card{border:2px solid #d1d5db;border-radius:16px;padding:16px 18px;background:#fff}
+.lbl{font-size:21px;color:#6b7280;margin:0 0 4px}
+.sel{border:2px solid #f59e0b;border-radius:10px;padding:8px 12px;font-size:21px;background:#fffbeb;line-height:1.45}
+.warn{color:#b45309;font-weight:bold}
+.err{margin-top:12px;border:2px solid #fca5a5;background:#fef2f2;color:#b91c1c;border-radius:10px;padding:10px 12px;font-size:20px;line-height:1.5}
+.err b{color:#b91c1c;font-size:22px}
+.btns{display:flex;justify-content:flex-end;gap:10px;margin-top:12px}
+.btn{border:2px solid #d1d5db;border-radius:10px;padding:6px 16px;font-size:20px}
+.off{color:#9ca3af;background:#f3f4f6}
+.tag{display:inline-block;font-family:Kanit;font-size:22px;background:#dbeafe;color:#1e3a8a;border-radius:8px;padding:2px 12px;margin-bottom:8px}
+.ok li::marker{content:'✔  ';color:#16a34a}
+.do{background:#ecfdf5;border-color:#86efac}
+.foot{margin-top:30px;padding-top:18px;border-top:2px solid #e5e7eb;font-size:23px;color:#4b5563;display:flex;justify-content:space-between}
+</style></head><body><div class="page">
+<div class="head">
+<small>แจ้งปรับปรุงระบบ TabHub · 2 ธันวาคม 2569</small>
+<h1>สอนแทน / สอนชดเชย<br>ลงซ้ำไม่ได้แล้ว</h1>
+<p>ระบบจะเตือนทันทีถ้าคาบนั้นมีคนลงไว้แล้ว และบอกว่าซ้ำกับใคร</p>
+</div>
+
+<h2><span class="n">1</span>ปัญหาเดิม</h2>
+<p>ครู A ลงสอนแทนคาบหนึ่งไว้แล้ว แต่ครู B ยังลงซ้ำในคาบเดียวกันได้ ทำให้ข้อมูลทับซ้อนและเบิกซ้ำซ้อน</p>
+
+<h2><span class="n">2</span>ตอนนี้ระบบตรวจให้อัตโนมัติ</h2>
+<ul>
+<li><b>คาบเรียนเดียวกัน วันเดียวกัน</b> ลงสอนแทนหรือสอนชดเชยได้เพียง <b>1 รายการ</b></li>
+<li><b>สอนชดเชย:</b> วันเวลาที่นัดชดเชยต้องไม่ชนกับการสอนแทน/ชดเชยอื่นของ<b>กลุ่มเรียนเดียวกัน</b>หรือ<b>ครูคนเดียวกัน</b></li>
+<li>ตรวจกับรายการของ<b>ทุกคน</b> แม้รายการนั้นจะไม่ใช่ของเรา</li>
+</ul>
+
+<h2><span class="n">3</span>ถ้าซ้ำ จะเห็นแบบนี้</h2>
+<div class="mock">
+<div class="card">
+<div class="tag">สอนแทน · คาบซ้ำ</div>
+<div class="lbl">คาบเรียน</div>
+<div class="sel">คาบ 1–4 · 20001-1005 · ช.ตล.1/1<br><span class="warn">⚠️ มีคนลงแล้ว (สอนแทนโดย นาย ข.)</span></div>
+<div class="err"><b>⚠️ บันทึกซ้ำไม่ได้</b><br>คาบเรียนนี้ของวันที่ 20/10/2569 ซ้ำกับรายการสอนแทน … ผู้สอนแทน นาย ข. บันทึกโดย นาย ข. — กรุณาเปลี่ยนวันที่หรือคาบเรียนใหม่</div>
+<div class="btns"><span class="btn">ยกเลิก</span><span class="btn off">บันทึก (กดไม่ได้)</span></div>
+</div>
+<div class="card">
+<div class="tag">สอนชดเชย · วันเวลาชนกัน</div>
+<div class="lbl">วันที่สอนชดเชย / เริ่มคาบที่</div>
+<div class="sel">8/11/2569 · คาบ 2</div>
+<div class="err"><b>⚠️ บันทึกซ้ำไม่ได้</b><br>วันเวลาสอนชดเชย 8/11/2569 คาบ 2-5 ชนกับรายการสอนชดเชย … บันทึกโดย นาย ข. (กลุ่มเรียนเดียวกัน) — กรุณาเลือกวันที่หรือคาบที่สอนชดเชยใหม่</div>
+<div class="btns"><span class="btn">ยกเลิก</span><span class="btn off">บันทึก (กดไม่ได้)</span></div>
+</div>
+</div>
+<p style="font-size:22px;color:#6b7280;margin-top:8px">* ภาพตัวอย่าง ชื่อครูและวันที่สมมติ</p>
+
+<h2><span class="n">4</span>ครูต้องทำอย่างไร</h2>
+<div class="box do"><ul>
+<li>อ่านชื่อในกล่องแดงว่า<b>ซ้ำกับใคร</b> แล้ว<b>เปลี่ยนวันที่หรือคาบใหม่</b> กล่องจะหายและกดบันทึกได้</li>
+<li>ถ้ารายการเดิม<b>ลงผิด</b> ให้ผู้บันทึกเดิมหรือวิชาการแผนกกด <b>ยกเลิก</b> รายการนั้นก่อน แล้วจึงบันทึกใหม่</li>
+<li>ก่อนนัดสอนชดเชย ให้ดูตารางเรียนของกลุ่มด้วย (ระบบยังไม่ตรวจกับตารางสอนปกติ)</li>
+</ul></div>
+
+<h2><span class="n">5</span>ยังทำได้ตามปกติ</h2>
+<ul class="ok">
+<li>แก้ไขรายการของตัวเอง</li>
+<li>แบ่งคาบยาวให้ครูหลายคนสอนแทน <b>คนละช่วงคาบ</b></li>
+<li>สอนชดเชยแบ่งหลายครั้ง ถ้ารวมแล้วไม่เกินจำนวนคาบเดิม</li>
+</ul>
+
+<div class="foot"><span>ถ้ายังเห็นหน้าจอแบบเดิม กด <b>Ctrl+F5</b> · อ่านเพิ่มที่เมนู <b>คู่มือการใช้งาน</b></span><span>www.pticec.ac.th/tabhub</span></div>
+</div></body></html>

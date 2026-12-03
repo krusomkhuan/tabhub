@@ -46,6 +46,8 @@ const MENU_ACCESS = [
   'windows' => ['curriculum', ['windowList', 'windowCreateMissing', 'windowMove', 'windowSave', 'windowOpenNow', 'windowDelete']],
   'import' => ['curriculum', ['listTabSemesters', 'importFromTAB']],
   'issues' => ['teacher', ['issueList', 'issueSave', 'issueDelete']],
+  // ผลประเมินความพึงพอใจ: ดูและส่งออกได้ (เปิด/ปิดและแก้คำถามเฉพาะผู้ดูแลระบบ ตรวจใน api_surveyConfig)
+  'survey' => ['curriculum', ['surveyResults', 'surveyExport']],
   // เมนูระบบ: ให้ผู้อื่นไม่ได้ เพราะการจัดการบัญชีหรือกู้คืนข้อมูลจะข้ามการกำหนดสิทธิ์โดยผู้ดูแลระบบ
   'user-perms' => ['curriculum', ['userPermList', 'userPermSave']],
   'users' => ['admin', []],

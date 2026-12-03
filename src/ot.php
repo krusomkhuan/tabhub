@@ -213,7 +213,8 @@ function ot_hours_for(array $D): array {
       }
       foreach (ot_merge_joint($dayItems) as $it) $w['items'][] = $it;
     }
-    // สอนแทน / สอนชดเชย ที่ครูคนนี้เป็นผู้สอน
+    // สอนแทน / สอนชดเชย ที่ครูคนนี้เป็นผู้สอน (คาบเรียนรวมลงไว้แถวละกลุ่ม ยุบเป็นชั่วโมงเดียวเหมือนคาบปกติ)
+    $subItems = [];
     foreach ($D['subs'] as $r) {
       $date = substr((string)$r['date'], 0, 10);
       if ((string)$r['teacher_id'] !== $tid || !in_array($date, $w['dates'], true) || (string)$r['status'] === 'cancelled') continue;
@@ -222,8 +223,9 @@ function ot_hours_for(array $D): array {
       $s ??= ['id' => $r['session_id'], 'group_id' => $r['group_id'], 'course_id' => $r['course_id'], 'teacher_ids' => $r['original_teacher_id']];
       $day = ot_dow(ot_parse($date));
       $st = num($r['start']); $len = num($r['length']);
-      for ($p = $st; $p < $st + $len; $p++) $w['items'][] = ot_item($D, $s, $date, $day, $p, $tid, $r);
+      for ($p = $st; $p < $st + $len; $p++) $subItems[] = ot_item($D, $s, $date, $day, $p, $tid, $r);
     }
+    foreach (ot_merge_joint($subItems) as $it) $w['items'][] = $it;
     stable_usort($w['items'], fn($a, $b) => $a['date'] < $b['date'] ? -1 : ($a['date'] > $b['date'] ? 1 : $a['period'] - $b['period']));
   }
   unset($w);

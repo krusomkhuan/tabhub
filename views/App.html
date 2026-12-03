@@ -244,11 +244,12 @@ var NAV = [
   { id: 'settings', label: 'ตั้งค่าวิทยาลัย', role: 'admin' },
   { id: 'import', label: 'นำเข้าข้อมูล', role: 'curriculum' },
   { id: 'backup', label: 'สำรองข้อมูล', role: 'admin' },
+  { id: 'survey', label: 'ผลประเมินความพึงพอใจ TabHub', role: 'curriculum' },
   { sec: 'ช่วยเหลือ' },
   { id: 'issues', label: 'แจ้งปัญหาการใช้งาน', role: 'teacher' }
 ];
 
-var NAV_ICON = { dashboard: '🏠', mine: '🗓', signature: '✍️', 'plans-view': '📚', 'user-perms': '🔐', schedule: '🧩', plans: '📚', plancheck: '✅', manual: '📖', backup: '💾', colors: '🎨', issues: '🛟', reports: '🖨', deptview: '👥', hours: '⏱', log: '📝',
+var NAV_ICON = { dashboard: '🏠', mine: '🗓', signature: '✍️', 'plans-view': '📚', 'user-perms': '🔐', schedule: '🧩', plans: '📚', plancheck: '✅', manual: '📖', backup: '💾', colors: '🎨', issues: '🛟', survey: '📊', reports: '🖨', deptview: '👥', hours: '⏱', log: '📝',
   'ot-claims': '💰', 'ot-subs': '🔁', 'ot-summary': '🧾', 'ot-teachers': '🎚', 'ot-holidays': '🏖', users: '👤', settings: '⚙', import: '⤵',
   't-OtSchemes': '📋', 't-OtPerHead': '🙋', 't-OtRounds': '📆', 't-OtBlocked': '⛔', 't-Semesters': '📅', 't-Departments': '🏫', 't-Majors': '🎓',
   't-Teachers': '🧑‍🏫', 't-Buildings': '🏢', 't-Rooms': '🚪', 't-Courses': '📘', 't-Groups': '👩‍🎓', 't-Windows': '⏳', 't-PlcSlots': '🤝' };
@@ -262,7 +263,7 @@ function renderShell() {
   var initials = String(S.me.name || '?').replace(/^(นาย|นางสาว|นาง|ว่าที่\S*)/, '').trim().slice(0, 2);
   document.getElementById('root').innerHTML =
     '<div class="shell"><div class="side-bg" id="sideBg"></div><aside class="side" id="side"><div class="brand">' + tabhubMark(38) + '<div>' + tabhubWord() + '<small>ระบบจัดตารางเรียน · ' + esc(S.settings.college_name || '') + '</small></div></div>' + nav +
-    '<div class="sec">อื่นๆ</div><a class="nav" href="?page=public" target="_blank"><span class="ic">🌐</span>หน้าเผยแพร่สาธารณะ ↗</a><a class="nav" href="?page=pdpa" target="_blank"><span class="ic">🔒</span>นโยบายข้อมูลส่วนบุคคล (PDPA) ↗</a>' +
+    '<div class="sec">อื่นๆ</div><a class="nav" href="?page=public" target="_blank"><span class="ic">🌐</span>หน้าเผยแพร่สาธารณะ ↗</a><a class="nav" href="?page=survey" target="_blank"><span class="ic">⭐</span>ประเมินความพึงพอใจระบบ ↗</a><a class="nav" href="?page=pdpa" target="_blank"><span class="ic">🔒</span>นโยบายข้อมูลส่วนบุคคล (PDPA) ↗</a>' +
     (PWA.installed() ? '' : '<a class="nav" href="javascript:void 0" onclick="PWA.add()"><span class="ic">📲</span>เพิ่มไอคอนลงมือถือ</a>') +
     '<p class="app-ver side-ver">เวอร์ชัน ' + esc(APP_VERSION) + '<br>ผู้พัฒนา: ' + esc(APP_DEVELOPERS) + '</p></aside>' +
     '<div class="main"><div class="top no-print"><button class="btn sm menu-btn" id="mb">☰</button><h2 id="title"></h2>' +
@@ -1995,6 +1996,81 @@ VIEWS.issues = function (el) {
   load();
 };
 
+/* ===================== ผลประเมินความพึงพอใจ TabHub ===================== */
+VIEWS.survey = function (el, semId) {
+  api('surveyResults', S.token, semId || '').then(function (d) {
+    var G = d.groups, GK = ['student', 'teacher', 'executive'], ICON = { student: '🎓', teacher: '🧑‍🏫', executive: '🏛' };
+    var fmt = function (v) { return v == null ? '—' : Number(v).toFixed(2); };
+    var semOpts = d.semesters.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === d.semester_id ? ' selected' : '') + '>ภาคเรียนที่ ' + esc(s.label) + (s.responses ? ' (' + s.responses + ' คน)' : '') + '</option>'; }).join('');
+    var semLabel = (d.semesters.filter(function (s) { return s.id === d.semester_id; })[0] || {}).label || '';
+    function table(g) {
+      var x = G[g];
+      if (!x.responses) return '<p class="muted" style="text-align:center;margin:18px 0">ยังไม่มีผู้ตอบในกลุ่มนี้</p>';
+      var sec = null, no = 0, body = '';
+      d.questions.forEach(function (q) {
+        if (q.sec !== sec) { sec = q.sec; var st = x.sections[sec]; body += '<tr class="svr-sec"><td></td><td>' + esc(sec) + '</td><td class="num">' + fmt(st.mean) + '</td><td class="num">' + fmt(st.sd) + '</td><td>' + esc(st.level) + '</td><td class="svr-print-hide"></td></tr>'; }
+        var it = x.items[q.id];
+        body += '<tr><td class="num">' + (++no) + '</td><td>' + esc(q.text) + (it.n < x.responses ? '<div class="small muted">ให้คะแนน ' + it.n + ' คน (ไม่ได้ใช้/ไม่มีข้อมูล ' + (x.responses - it.n) + ')</div>' : '') + '</td><td class="num">' + fmt(it.mean) + '</td><td class="num">' + fmt(it.sd) + '</td><td>' + esc(it.level || '—') + '</td>' +
+          '<td class="svr-print-hide"><div class="svr-bar"><i style="width:' + (it.mean ? it.mean / 5 * 100 : 0) + '%"></i></div></td></tr>';
+      });
+      body += '<tr class="svr-total"><td></td><td>รวมทุกข้อ</td><td class="num">' + fmt(x.overall.mean) + '</td><td class="num">' + fmt(x.overall.sd) + '</td><td>' + esc(x.overall.level) + '</td><td class="svr-print-hide"></td></tr>';
+      return '<div class="tablewrap" data-nofilter="1"><table class="data svr"><thead><tr><th class="num">ข้อ</th><th>รายการประเมิน</th><th class="num">x̄</th><th class="num">S.D.</th><th>ระดับ</th><th class="svr-print-hide" style="width:18%"></th></tr></thead><tbody>' + body + '</tbody></table></div>';
+    }
+    function card(g, title) {
+      return '<div class="card"><h3>' + title + ' <span class="small muted" style="font-weight:400">· ผู้ตอบ ' + G[g].responses + ' คน</span></h3>' + table(g) + '</div>';
+    }
+    var comments = d.comments.length ? '<div class="card"><h3>ข้อเสนอแนะ <span class="small muted" style="font-weight:400">· ' + d.comments.length + ' รายการ</span></h3><div class="tablewrap"><table class="data"><thead><tr><th>ผู้ตอบ</th><th>ข้อเสนอแนะ</th><th>วันที่</th></tr></thead><tbody>' +
+      d.comments.map(function (c) { return '<tr><td style="white-space:nowrap">' + esc(G[c.group].label) + '</td><td style="white-space:pre-wrap">' + esc(c.text) + '</td><td style="white-space:nowrap">' + esc(thDate(c.at)) + '</td></tr>'; }).join('') + '</tbody></table></div></div>' : '';
+    el.innerHTML =
+      '<div class="row no-print" style="margin-bottom:10px"><label class="small muted" style="margin:0">รอบการประเมิน</label><select id="svSem" style="width:auto">' + semOpts + '</select><span class="grow"></span>' +
+      (d.can_edit ? '<button class="btn" id="svCfg">⚙ ตั้งค่าแบบประเมิน</button>' : '') + '<button class="btn" id="svQr">QR สำหรับพิมพ์</button><button class="btn" id="svX">Excel</button><button class="btn" onclick="window.print()">PDF</button></div>' +
+      '<p class="small muted no-print" style="margin:0 0 12px">แบบประเมินไม่เก็บชื่อผู้ตอบ คำตอบใหม่นับเข้าภาคเรียนเริ่มต้นของระบบ (ภาคเรียนที่ ' + esc(d.current_semester.label || '—') + ') · ตอนนี้แบบประเมิน' +
+      (d.open ? '<b style="color:var(--ok)">เปิดอยู่</b>' : '<b style="color:var(--bad)">ปิดอยู่</b>') + ' · ลิงก์ฟอร์ม: <a class="svr-link" href="' + esc(d.url) + '" target="_blank">' + esc(d.url) + '</a> <button class="btn sm" id="svCopy">คัดลอก</button></p>' +
+      '<h3 class="svr-print-title">ผลประเมินความพึงพอใจต่อระบบ TabHub ภาคเรียนที่ ' + esc(semLabel) + '</h3>' +
+      '<div class="svr-kpis"><div class="svr-kpi main"><b>' + fmt(G.all.overall.mean) + '</b><span>ค่าเฉลี่ยรวม · ' + esc(G.all.overall.level || '—') + '</span></div>' +
+      '<div class="svr-kpi"><b>' + G.all.responses + '</b><span>ผู้ตอบทั้งหมด (คน)</span></div>' +
+      GK.map(function (g) { return '<div class="svr-kpi"><b>' + G[g].responses + ' <small class="small muted" style="font-weight:400">คน</small></b><span>' + ICON[g] + ' ' + esc(G[g].label) + ' · x̄ ' + fmt(G[g].overall.mean) + '</span></div>'; }).join('') + '</div>' +
+      (G.all.responses ? card('all', 'สรุปรวมทุกกลุ่ม') : '') + GK.map(function (g) { return card(g, ICON[g] + ' ' + esc(G[g].label)); }).join('') + comments +
+      '<p class="small muted">เกณฑ์การแปลผล: 4.50–5.00 มากที่สุด · 3.50–4.49 มาก · 2.50–3.49 ปานกลาง · 1.50–2.49 น้อย · 1.00–1.49 น้อยที่สุด (ไม่นับข้อที่ตอบว่า "ไม่ได้ใช้")' +
+      (d.semester_id === d.current_semester.id ? '' : ' · กำลังดูผลของภาคเรียนอื่น รายการคำถามที่แสดงเป็นชุดปัจจุบัน') + '</p>';
+    $('#svSem').onchange = function () { VIEWS.survey(el, this.value); };
+    $('#svCopy').onclick = function () { navigator.clipboard.writeText(d.url).then(function () { toast('คัดลอกลิงก์แล้ว'); }, function () { prompt('คัดลอกลิงก์', d.url); }); };
+    $('#svX').onclick = function () { api('surveyExport', S.token, d.semester_id).then(function (u) { var a = document.createElement('a'); a.href = u; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); toast('ดาวน์โหลดไฟล์ Excel แล้ว'); }); };
+    $('#svQr').onclick = function () {
+      var c; try { c = QR.canvas(d.url, 10); } catch (e) { return toast(e.message, 1); }
+      var img = c.toDataURL('image/png'), college = S.settings.college_name || '';
+      var m = modal('<h3>QR Code แบบประเมินความพึงพอใจ</h3><div class="svr-qr"><img src="' + img + '" alt="QR Code" style="width:260px;height:260px;image-rendering:pixelated"><div class="small svr-link">' + esc(d.url) + '</div>' +
+        (d.open ? '' : '<div class="small" style="color:var(--bad)">ขณะนี้แบบประเมินปิดอยู่ ผู้สแกนจะตอบไม่ได้จนกว่าจะเปิด</div>') + '</div>' +
+        '<div class="actions"><button class="btn" onclick="closeModal()">ปิด</button><a class="btn" href="' + img + '" download="QR-แบบประเมิน-TabHub.png">ดาวน์โหลดรูป</a><button class="btn pri" id="svQrP">พิมพ์ประกาศ</button></div>');
+      $('#svQrP', m).onclick = function () {
+        var w = window.open('', '_blank');
+        if (!w) return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาตป๊อปอัป', 1);
+        w.document.write('<!doctype html><html lang="th"><meta charset=utf-8><title>QR แบบประเมิน TabHub</title><style>body{font-family:Sarabun,"TH SarabunPSK",sans-serif;text-align:center;padding:40px 20px;color:#1d2433}h1{font-size:34px;margin:0 0 6px}h2{font-size:22px;font-weight:400;margin:0 0 26px}img{width:360px;height:360px;image-rendering:pixelated}p{font-size:18px}.u{font-size:13px;color:#555;word-break:break-all}</style>' +
+          '<h1>แบบประเมินความพึงพอใจ ระบบ TabHub</h1><h2>' + esc(college) + '</h2><img src="' + img + '" alt=""><p>สแกนเพื่อตอบแบบประเมิน (ไม่ระบุตัวตน ใช้เวลาประมาณ 2 นาที)<br>สำหรับนักเรียน นักศึกษา ครู และผู้บริหาร</p><p class="u">' + esc(d.url) + '</p><script>onload=function(){print()}<\/script></html>');
+        w.document.close();
+      };
+    };
+    if ($('#svCfg')) $('#svCfg').onclick = function () {
+      var m = modal('<h3>ตั้งค่าแบบประเมินความพึงพอใจ</h3><label class="row" style="margin:6px 0"><input type="checkbox" id="scOpen" style="width:auto"' + (d.open ? ' checked' : '') + '> เปิดรับแบบประเมิน</label>' +
+        '<label class="f">คำถาม (บรรทัดละ 1 ข้อ · ขึ้นต้นบรรทัดด้วย # เพื่อตั้งชื่อหมวด)</label><textarea id="scQ" rows="16" style="font-size:13px">' + esc(d.questions_text) + '</textarea>' +
+        '<p class="small muted">แก้ข้อความของข้อใด ข้อนั้นจะนับเป็นคำถามใหม่ คะแนนเดิมของข้อนั้นจะไม่แสดงในผล จึงควรแก้คำถามก่อนเริ่มรอบการประเมิน' + (G.all.responses ? ' <b>(รอบนี้มีผู้ตอบแล้ว ' + G.all.responses + ' คน)</b>' : '') + '</p>' +
+        (G.all.responses ? '<div class="card" style="margin:10px 0;border-color:#f2c4c4"><b>ล้างผลของรอบนี้</b><p class="small muted" style="margin:4px 0 8px">ลบคำตอบทั้งหมด ' + G.all.responses + ' คนของภาคเรียนที่ ' + esc(semLabel) + ' เช่น คำตอบที่ลองระบบก่อนเปิดใช้จริง ลบแล้วกู้คืนได้จากไฟล์สำรองข้อมูลเท่านั้น</p><button class="btn bad" id="scClear">ล้างผล ' + G.all.responses + ' คน</button></div>' : '') +
+        '<div class="actions"><button class="btn" id="scReset">ใช้คำถามตั้งต้น</button><span class="grow"></span><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="scGo">บันทึก</button></div>', true);
+      var orig = d.questions_text;
+      if ($('#scClear', m)) $('#scClear', m).onclick = function () {
+        if (!confirm('ลบคำตอบทั้งหมด ' + G.all.responses + ' คนของภาคเรียนที่ ' + semLabel + '?\nลบแล้วย้อนกลับไม่ได้ (กู้ได้จากไฟล์สำรองข้อมูลเท่านั้น)')) return;
+        api('surveyClear', S.token, d.semester_id).then(function (n) { closeModal(); toast('ล้างผลแล้ว ' + n + ' คน'); VIEWS.survey(el, d.semester_id); });
+      };
+      $('#scReset', m).onclick = function () { if (confirm('ใช้ชุดคำถามตั้งต้นของระบบแทนคำถามปัจจุบัน?')) api('surveyConfig', S.token, $('#scOpen', m).checked, '').then(function () { closeModal(); toast('บันทึกแล้ว'); VIEWS.survey(el, d.semester_id); }); };
+      $('#scGo', m).onclick = function () {
+        var q = $('#scQ', m).value, changed = q.trim() !== orig.trim();
+        if (changed && G.all.responses && !confirm('รอบนี้มีผู้ตอบแล้ว ข้อที่แก้ข้อความจะไม่แสดงคะแนนเดิม ยืนยันบันทึก?')) return;
+        api('surveyConfig', S.token, $('#scOpen', m).checked, changed ? q : null).then(function () { closeModal(); toast('บันทึกแล้ว'); VIEWS.survey(el, d.semester_id); });
+      };
+    };
+  });
+};
+
 /* ===================== สำรองข้อมูล ===================== */
 /* สถานะสำรองอัตโนมัติครั้งล่าสุด ให้ผู้ดูแลเห็นทันทีเมื่อสำรองไม่สำเร็จ */
 function backupStatusHtml(d) {
@@ -2089,7 +2165,7 @@ VIEWS.manual = function (el) {
   function section(no, id, title, who, body) {
     return '<section id="man-' + id + '" class="card man-step"><div class="man-head"><span class="man-no">' + no + '</span><h3>' + title + '</h3><span class="tag">' + who + '</span></div>' + body + '</section>';
   }
-  var topics = [['rights', 'สิทธิ์ผู้ใช้'], ['schedule', 'จัดตาราง'], ['documents', 'แก้ไขเอกสาร'], ['office', 'Word / Excel'], ['signature', 'ลายเซ็น'], ['makeup', 'สอนแทน / ชดเชย'], ['online', 'รายงานการสอน'], ['visits', 'นิเทศและภาพ'], ['claims', 'ค่าสอน'], ['help', 'แก้ปัญหา']];
+  var topics = [['rights', 'สิทธิ์ผู้ใช้'], ['schedule', 'จัดตาราง'], ['documents', 'แก้ไขเอกสาร'], ['office', 'Word / Excel'], ['signature', 'ลายเซ็น'], ['makeup', 'สอนแทน / ชดเชย'], ['online', 'รายงานการสอน'], ['visits', 'นิเทศและภาพ'], ['claims', 'ค่าสอน'], ['survey', 'แบบประเมิน'], ['help', 'แก้ปัญหา']];
   el.innerHTML = '<div class="card man-intro"><div class="row"><div class="grow"><h3>คู่มือการใช้งานระบบจัดตารางเรียน–ตารางสอน</h3><p class="small muted" style="margin:0">ปรับปรุง 2 ธันวาคม 2569 · สิทธิ์ของคุณ: ' + esc(ROLE_LABELS[S.me.role] || S.me.role) + '</p></div><button class="btn no-print" onclick="window.print()">🖨 พิมพ์คู่มือ</button></div><p class="mt-2">เลือกหัวข้อด้านล่างเพื่อดูวิธีใช้ เมนูที่เปิดได้จะแสดงเป็นลิงก์ ส่วนเมนูของสิทธิ์อื่นจะแสดงเป็นข้อความเพื่ออธิบายขั้นตอน</p><div class="actions no-print">' + topics.map(function (t) { return '<button class="btn sm" data-manual-jump="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></div>' +
     section(1, 'rights', 'สิทธิ์ผู้ใช้และการกำหนดบัญชี', 'ทุกคน / ผู้ดูแลระบบ',
       list(['<b>เจ้าหน้าที่งานพัฒนาหลักสูตรฯ:</b> จัดการข้อมูลวิชาการ แผนการเรียน ตารางเรียน รายงาน นิเทศ และงานค่าสอนทุกแผนก', '<b>หัวหน้าแผนกวิชา:</b> สิทธิ์เท่าวิชาการแผนกทุกอย่างในแผนกของตน ต่างกันที่ชื่อบทบาท', '<b>วิชาการแผนก:</b> จัดแผนและตาราง ตรวจรายงาน นิเทศ และทำรายการเบิกเฉพาะแผนกตนเอง ตามคิวจัดตารางที่กำหนด', '<b>ครูผู้สอน:</b> ดูตารางและข้อมูลที่เผยแพร่ จัดทำรายงานการสอนของตนเอง ดูใบเบิก และบันทึกนิเทศในวิชาที่ตนเองสอน', '<b>ผู้บริหาร:</b> สำหรับผู้อำนวยการและรองผู้อำนวยการ ดูตาราง รายงานการสอน การนิเทศ สอนแทน/สอนชดเชย ใบเบิก และงบหน้าได้ทุกแผนก พิมพ์และดาวน์โหลดเอกสารได้ แต่แก้ไขหรือบันทึกข้อมูลไม่ได้ (ระบบแจ้งว่าดูข้อมูลได้อย่างเดียว) ยกเว้นเรื่องของตนเอง เช่น รหัสผ่าน โปรไฟล์ และลายเซ็น', '<b>ผู้ดูแลระบบ:</b> ทำงานได้ทั้งหมด รวมถึงจัดการบัญชีผู้ใช้ ตั้งค่าระบบ สำรองและกู้คืนข้อมูล']) +
@@ -2107,7 +2183,7 @@ VIEWS.manual = function (el) {
     section(7, 'print', 'แสดงตารางและพิมพ์ / แชร์ PDF', 'ทุกคน',
       '<p>เปิด ' + menu('reports') + ' หรือหน้าตารางที่เผยแพร่ แล้วเลือก <b>ตารางเรียน / ตารางสอน / ตารางใช้ห้อง</b> พร้อมกลุ่ม ครู หรือห้องที่ต้องการ</p>' + list(['เลือกแสดง <b>ขาวดำ</b> หรือ <b>สี</b> ได้ทั้ง 3 แบบ แล้วกดพิมพ์หรือแชร์ PDF', 'ตรวจภาคเรียน ชื่อกลุ่ม ครู ห้อง และผู้ลงนามก่อนส่งเอกสาร', 'หาก Chrome พิมพ์วันที่ ชื่อระบบ ที่อยู่เว็บ หรือเลขหน้าที่ไม่ต้องการ ให้เปิด <b>การตั้งค่าเพิ่มเติม</b> แล้วเอาเครื่องหมาย <b>ส่วนหัวและส่วนท้ายกระดาษ</b> ออก'])) +
     section(8, 'makeup', 'สอนแทน / สอนชดเชยและใบขออนุญาต', 'ครูผู้สอน / วิชาการแผนก / เจ้าหน้าที่หลักสูตรฯ',
-      '<p>ที่ ' + menu('ot-subs') + ' เลือกรอบการเบิกและประเภทงานให้ถูกต้อง</p>' + list(['<b>ครูผู้สอน:</b> บันทึกได้เฉพาะคาบสอนของตนเอง และแก้หรือยกเลิกไม่ได้เมื่อใบเบิกที่เกี่ยวข้องล็อกแล้ว ถ้าสอนแทนครูคนอื่น ให้ครูเจ้าของคาบหรือวิชาการแผนกเป็นผู้บันทึก', '<b>สอนแทน:</b> ครูคนอื่นสอนแทนในวันเดิม · <b>สอนชดเชย:</b> ครูเดิมสอนในวันและคาบใหม่ ระบุครู วิชา กลุ่ม วันเดิม วันสอนจริง และเหตุผลให้ครบ', '<b>ระบบกันบันทึกซ้ำ:</b> คาบเรียนเดียวกันในวันเดียวกันลงสอนแทนหรือสอนชดเชยได้เพียงรายการเดียว เมื่อเลือกวันที่ คาบที่มีคนลงไว้แล้วจะขึ้นป้าย <b>⚠️ มีคนลงแล้ว (สอนแทนโดย / ชดเชยโดย …)</b> ต่อท้าย ถ้าเลือกคาบนั้น ระบบแสดงกล่องสีแดง <b>บันทึกซ้ำไม่ได้</b> บอกว่าซ้ำกับรายการของใคร (วิชา กลุ่ม ครูผู้สอนเดิม ผู้สอน ผู้บันทึก และเวลาที่บันทึก) และปุ่มบันทึกจะกดไม่ได้ ให้เปลี่ยนวันที่หรือคาบเรียนใหม่ กล่องเตือนจะหายเมื่อเลือกช่องที่ว่าง', '<b>สอนชดเชย:</b> ระบบตรวจวันที่สอนชดเชยและคาบที่เริ่มด้วย ถ้าชนกับการสอนแทน/สอนชดเชยอื่นของ<b>กลุ่มเรียนเดียวกัน</b>หรือ<b>ครูคนเดียวกัน</b> จะแจ้งว่าชนกับรายการของใคร ให้เลือกวันหรือคาบสอนชดเชยใหม่ (ระบบยังไม่ตรวจกับตารางสอนปกติ ให้ตรวจตารางของกลุ่มเรียนเองก่อนนัด)', 'คาบยาวแบ่งให้ครูหลายคนสอนแทนคนละช่วงได้ถ้าช่วงคาบไม่ทับกัน และสอนชดเชยแบ่งหลายครั้งได้ถ้ารวมแล้วไม่เกินจำนวนคาบเดิม · ถ้ารายการเดิมบันทึกผิด ให้ผู้บันทึกหรือวิชาการแผนกกด <b>ยกเลิก</b> รายการนั้นก่อนแล้วจึงบันทึกใหม่ · แก้ไขรายการของตนเองได้ตามปกติ', 'กด <b>ขออนุญาต</b> ในรายการชดเชย กรอกเลขที่ วันที่ และเหตุผล แล้วสร้างบันทึกข้อความกับหนังสือถึงผู้ปกครอง', '<b>กรณีไปราชการ:</b> แนบสำเนาคำสั่งไปราชการภายนอกเมื่อยื่นเอกสาร ไม่ต้องอัปโหลดคำสั่ง และระบบไม่ได้จัดเก็บเอกสารคำสั่งนี้', 'กด <b>รายงานการสอน</b> เพื่อเลือกรูปแบบสอนแทนหรือสอนชดเชย รายวิชาในรายงานดึงจากชุดเดียวกับใบขออนุญาต โดยอิงครู รอบการเบิก เหตุผล และรายละเอียดเดียวกัน', 'ตรวจรายการก่อนสร้าง กรอกกิจกรรมและจำนวนผู้เรียน แล้วแนบภาพ 1–4 ภาพ หน้าถัดจากบันทึกข้อความเป็นภาพและรายละเอียดกิจกรรม ภาพและข้อความในหน้าเตรียมเอกสารนี้ใช้สำหรับเอกสารครั้งนั้น', 'การเลือกรูปแบบรายงานเปลี่ยนเฉพาะเอกสาร หากต้องเปลี่ยนรายการสอนจริง ให้แก้ข้อมูลต้นทางให้ถูกต้อง', 'รายการที่ยกเลิกหรือลบแล้วจะไม่แสดงในรายการใช้งาน'])) +
+      '<p>ที่ ' + menu('ot-subs') + ' เลือกรอบการเบิกและประเภทงานให้ถูกต้อง</p>' + list(['<b>ครูผู้สอน:</b> บันทึกได้เฉพาะคาบสอนของตนเอง และแก้หรือยกเลิกไม่ได้เมื่อใบเบิกที่เกี่ยวข้องล็อกแล้ว ถ้าสอนแทนครูคนอื่น ให้ครูเจ้าของคาบหรือวิชาการแผนกเป็นผู้บันทึก', '<b>สอนแทน:</b> ครูคนอื่นสอนแทนในวันเดิม · <b>สอนชดเชย:</b> ครูเดิมสอนในวันและคาบใหม่ ระบุครู วิชา กลุ่ม วันเดิม วันสอนจริง และเหตุผลให้ครบ', '<b>ระบบกันบันทึกซ้ำ:</b> คาบเรียนเดียวกันในวันเดียวกันลงสอนแทนหรือสอนชดเชยได้เพียงรายการเดียว เมื่อเลือกวันที่ คาบที่มีคนลงไว้แล้วจะขึ้นป้าย <b>⚠️ มีคนลงแล้ว (สอนแทนโดย / ชดเชยโดย …)</b> ต่อท้าย ถ้าเลือกคาบนั้น ระบบแสดงกล่องสีแดง <b>บันทึกซ้ำไม่ได้</b> บอกว่าซ้ำกับรายการของใคร (วิชา กลุ่ม ครูผู้สอนเดิม ผู้สอน ผู้บันทึก และเวลาที่บันทึก) และปุ่มบันทึกจะกดไม่ได้ ให้เปลี่ยนวันที่หรือคาบเรียนใหม่ กล่องเตือนจะหายเมื่อเลือกช่องที่ว่าง', '<b>สอนชดเชย:</b> ระบบตรวจวันที่สอนชดเชยและคาบที่เริ่มด้วย ถ้าชนกับการสอนแทน/สอนชดเชยอื่นของ<b>กลุ่มเรียนเดียวกัน</b>หรือ<b>ครูคนเดียวกัน</b> จะแจ้งว่าชนกับรายการของใคร ให้เลือกวันหรือคาบสอนชดเชยใหม่ และต้องเป็นคาบที่<b>ครูและนักเรียนว่างตรงกัน</b>ตามตารางสอนปกติ (ไม่ทับคาบสอนของครู คาบเรียนของทุกกลุ่มในคาบเรียนรวม พักกลางวัน ชั่วโมงที่ล็อก และ PLC) ตัวเลือก <b>เริ่มคาบที่</b> จะขึ้น ✓ ว่าง หรือ ✖ ไม่ว่าง (เหตุผล) ให้ · วันเสาร์-อาทิตย์ไม่มีตารางเรียน จึงนัดได้ทุกคาบ', 'คาบยาวแบ่งให้ครูหลายคนสอนแทนคนละช่วงได้ถ้าช่วงคาบไม่ทับกัน และสอนชดเชยแบ่งหลายครั้งได้ถ้ารวมแล้วไม่เกินจำนวนคาบเดิม โดยกด <b>➕ แบ่งคาบไปสอนอีกช่วง</b> ในฟอร์มสอนชดเชย แล้วระบุวันที่ คาบเริ่ม และจำนวนคาบของแต่ละช่วง (วันปกติหรือเสาร์-อาทิตย์ก็ได้ รวมทุกช่วงต้องเท่ากับจำนวนคาบ) ระบบบันทึกแยกเป็นรายการละช่วง ถ้าช่วงใดไม่ผ่านจะไม่บันทึกทั้งชุด · ถ้ารายการเดิมบันทึกผิด ให้ผู้บันทึกหรือวิชาการแผนกกด <b>ยกเลิก</b> รายการนั้นก่อนแล้วจึงบันทึกใหม่ · แก้ไขรายการของตนเองได้ตามปกติ', 'กด <b>ขออนุญาต</b> ในรายการชดเชย กรอกเลขที่ วันที่ และเหตุผล แล้วสร้างบันทึกข้อความกับหนังสือถึงผู้ปกครอง', '<b>กรณีไปราชการ:</b> แนบสำเนาคำสั่งไปราชการภายนอกเมื่อยื่นเอกสาร ไม่ต้องอัปโหลดคำสั่ง และระบบไม่ได้จัดเก็บเอกสารคำสั่งนี้', 'กด <b>รายงานการสอน</b> เพื่อเลือกรูปแบบสอนแทนหรือสอนชดเชย รายวิชาในรายงานดึงจากชุดเดียวกับใบขออนุญาต โดยอิงครู รอบการเบิก เหตุผล และรายละเอียดเดียวกัน', 'ตรวจรายการก่อนสร้าง กรอกกิจกรรมและจำนวนผู้เรียน แล้วแนบภาพ 1–4 ภาพ หน้าถัดจากบันทึกข้อความเป็นภาพและรายละเอียดกิจกรรม ภาพและข้อความในหน้าเตรียมเอกสารนี้ใช้สำหรับเอกสารครั้งนั้น', 'การเลือกรูปแบบรายงานเปลี่ยนเฉพาะเอกสาร หากต้องเปลี่ยนรายการสอนจริง ให้แก้ข้อมูลต้นทางให้ถูกต้อง', 'รายการที่ยกเลิกหรือลบแล้วจะไม่แสดงในรายการใช้งาน'])) +
     section(9, 'documents', 'แก้ไขเอกสาร เพิ่มรูป และบันทึกเก็บไว้', 'ผู้สร้างเอกสาร',
       list(['กด <b>แก้ไขเอกสาร</b> แล้วคลิกข้อความที่ต้องการแก้ รวมถึงเลขที่ วันที่ เหตุผล ตาราง และส่วนลงชื่อ', 'คลิกช่องในตารางก่อนใช้ <b>เพิ่มแถว / ลบแถว / เพิ่มตาราง / ลบตาราง</b> ตารางที่รวมช่องข้ามแถวอาจต้องสร้างใหม่เพื่อแก้จำนวนแถว', 'ในช่องรายวิชา พิมพ์รหัสหรือชื่อวิชา แล้วเลือกรายการแนะนำ หรือใช้ลูกศรขึ้น–ลงและ Enter ระบบจะเติมรหัสกับชื่อให้', 'ช่องกลุ่มเรียนค้นหาและเลือกจากข้อมูลกลุ่มในระบบ ชื่อที่เลือกจะตรงกับข้อมูลต้นทาง', '<b>รูป:</b> ระหว่างแก้ไข คลิกส่วนที่ต้องการแล้วกด <b>🖼 เพิ่มรูป</b> รูปจะต่อท้ายส่วนนั้น คลิกรูปในเอกสารแล้วกด <b>🔄 เปลี่ยนรูป</b> หรือ <b>ลบรูป</b> ได้ ใช้ JPG/PNG ระบบย่อให้เอง (ลายเซ็นไม่นับเป็นรูป แก้ที่เมนูลายเซ็น)', 'กด <b>เสร็จสิ้นการแก้ไข</b> ก่อนพิมพ์หรือแชร์ PDF และใช้ <b>คืนค่าต้นฉบับ</b> เมื่อต้องการเริ่มใหม่', '<b>กด 💾 บันทึกเอกสาร เพื่อเก็บฉบับที่แก้</b> แล้วเปิดกลับมาแก้หรือพิมพ์ได้ ใช้ได้กับใบขออนุญาต รายงานสอนแทน/สอนชดเชย รายงานการนิเทศ และรายงานการสอนออนไลน์ ถ้าไม่กดบันทึก ข้อความที่แก้จะหายเมื่อออกจากหน้า', 'รายงานการสอนที่บันทึกฉบับแก้ไว้แล้ว เปิดครั้งต่อไปจะใช้ฉบับที่บันทึก ถ้าแก้ข้อมูลรายงานต้นทางแล้วต้องการเอกสารที่ตรงกับข้อมูลใหม่ ให้กด <b>↺ สร้างใหม่จากข้อมูล</b>', 'การแก้เอกสารไม่เปลี่ยนข้อมูลต้นทาง เช่น ตารางสอน รายการสอนแทน หรือผลการนิเทศ', 'บันทึกข้อความใช้ TH SarabunPSK เนื้อหา 16 พอยท์ ขอบซ้าย 3 ซม. ขอบขวา 2 ซม. และย่อหน้าบรรทัดแรก 2.5 ซม. หนังสือถึงผู้ปกครองใช้ฟอนต์เดียวกันและขอบซ้าย–ขวาเท่ากัน'])) +
     section(10, 'office', 'ดาวน์โหลด Word / Excel และอัปไฟล์ที่แก้แล้ว', 'ผู้สร้างเอกสาร',
@@ -2122,7 +2198,9 @@ VIEWS.manual = function (el) {
       list(['เปิด ' + menu('ot-claims') + ' เลือกรอบ ครู และแบบการเบิก วิชาการแผนกทำรายการเฉพาะครูในแผนก ครูผู้สอนดูใบเบิกตนเองได้', 'เลือกชั่วโมงอัตโนมัติหรือปรับรายคาบ ตรวจภาระ คาบที่เบิก วันลา คาบห้ามเบิก และคำเตือนก่อนบันทึก', 'กด <b>บันทึก</b> เพื่อเก็บร่าง และ <b>ยืนยันและล็อกการเบิก</b> เมื่อครบถ้วน หากต้องแก้หลังล็อกให้ติดต่อเจ้าหน้าที่หลักสูตรฯ หรือผู้ดูแล', 'ที่ ' + menu('ot-summary') + ' เลือกรอบและแผนก เจ้าหน้าที่หลักสูตรฯ และผู้ดูแลเลือก <b>ทุกแผนกวิชา</b> เพื่อดูยอดรวมได้ การบันทึกเสนอเบิกต้องเลือกแผนกใดแผนกหนึ่ง', 'ตรวจเอกสารพิมพ์และยอดเงินก่อนเสนอเบิก ใบเบิกที่ยังเป็นร่างยังไม่รวมในยอดเสนอเบิก'])) +
     section(15, 'backup', 'สำรองและกู้คืนข้อมูล', 'ผู้ดูแลระบบ',
       '<p>เปิด ' + menu('backup') + '</p>' + list(['กด <b>สำรองข้อมูลตอนนี้</b> แล้วดาวน์โหลดเก็บไว้นอกเซิร์ฟเวอร์ ไฟล์สำรองรวมทุกตาราง บัญชีผู้ใช้ รหัสผ่านที่เข้ารหัส และภาพรายงาน/นิเทศที่บันทึกในระบบ', 'ตั้งจำนวนไฟล์ที่เก็บและการสำรองอัตโนมัติได้ ระบบสำรองอัตโนมัติเมื่อมีการใช้งานในวันนั้น', 'การอัปโหลดไฟล์สำรองยังไม่เปลี่ยนข้อมูล ต้องกด <b>กู้คืน</b> ที่ไฟล์นั้น ข้อมูลทั้งชุดจะถูกแทนที่ ตรวจวันที่และไฟล์ให้ถูกต้องก่อนยืนยัน', 'หากขึ้นว่า PHP เขียนโฟลเดอร์ไม่ได้ ให้ผู้ดูแลโฮสติ้งตรวจพื้นที่ สิทธิ์เขียน และเจ้าของโฟลเดอร์ data/backup'])) +
-    section(16, 'help', 'แก้ปัญหาที่พบบ่อย', 'ทุกคน',
+    section(16, 'survey', 'แบบประเมินความพึงพอใจระบบ', 'ทุกคน / ผู้ดูแลระบบ',
+      '<p>นักเรียน นักศึกษา ครู และผู้บริหาร ตอบได้ที่ <a href="?page=survey" target="_blank">หน้าแบบประเมิน</a> (เมนูด้านซ้าย <b>ประเมินความพึงพอใจระบบ ↗</b>) โดยไม่ต้องเข้าระบบ และไม่เก็บชื่อผู้ตอบ</p>' + list(['เลือกสถานะผู้ตอบ แล้วให้คะแนนทุกข้อ 5 (มากที่สุด) ถึง 1 (น้อยที่สุด) ข้อที่ไม่ได้ใช้งานให้เลือก <b>ไม่ได้ใช้</b> ซึ่งไม่นำมาคิดค่าเฉลี่ย', 'คำตอบนับเข้าภาคเรียนเริ่มต้นของระบบในวันที่ตอบ เปลี่ยนภาคเรียนเริ่มต้นเมื่อขึ้นภาคเรียนใหม่เพื่อเริ่มรอบการประเมินใหม่', 'ดูผลที่ ' + menu('survey') + ' แยกนักเรียน นักศึกษา ครู และผู้บริหาร มีค่าเฉลี่ย (x̄) ส่วนเบี่ยงเบนมาตรฐาน (S.D.) และระดับความพึงพอใจรายข้อ รายด้าน และโดยรวม พร้อมข้อเสนอแนะ', 'กด <b>QR สำหรับพิมพ์</b> เพื่อพิมพ์ประกาศให้สแกน กด <b>Excel</b> หรือ <b>PDF</b> เพื่อส่งออกผล', 'ผู้ดูแลระบบกด <b>ตั้งค่าแบบประเมิน</b> เพื่อเปิด/ปิดรับคำตอบ และแก้คำถาม (บรรทัดละ 1 ข้อ ขึ้นต้นด้วย # เป็นชื่อหมวด) ควรแก้ก่อนเริ่มรอบ เพราะข้อที่แก้ข้อความจะนับเป็นคำถามใหม่'])) +
+    section(17, 'help', 'แก้ปัญหาที่พบบ่อย', 'ทุกคน',
       list(['<b>ไม่มีข้อมูล:</b> ตรวจภาคเรียน ครู กลุ่ม และตัวกรองแผนกก่อน หากบัญชีผูกกับครูหรือแผนกผิดให้ผู้ดูแลแก้บัญชี', '<b>ลากคาบไม่ได้:</b> ใช้ปุ่ม ↔ แล้วคลิกช่องปลายทาง ตรวจว่าคาบล็อก อยู่นอกคิว หรือชนกับกลุ่มเรียนร่วมอยู่หรือไม่', '<b>หน้าจอยังเป็นแบบเดิม:</b> กด Ctrl+F5 แล้วเปิดเอกสารใหม่ การแก้เอกสารเก่าจะไม่ถูกนำมาใช้กับเอกสารที่สร้างใหม่', '<b>ไม่มีสิทธิ์ / เซสชันหมดอายุ:</b> เข้าระบบใหม่และให้ผู้ดูแลตรวจสิทธิ์ สถานะบัญชี แผนก และรายชื่อครูที่ผูก', '<b>ภาพไม่สำเร็จ:</b> ใช้ JPG/PNG เลือกไม่เกิน 4 ภาพ และรอการย่อภาพให้เสร็จก่อนบันทึก หากอัปโหลดบางภาพไม่สำเร็จให้ตรวจภาพที่บันทึกแล้วก่อนลองใหม่', '<b>พิมพ์มีวันที่หรือที่อยู่เว็บ:</b> เอาเครื่องหมายส่วนหัวและส่วนท้ายกระดาษออกในหน้าสั่งพิมพ์', '<b>ลายเซ็นไม่ขึ้น:</b> ตรวจว่าตั้งลายเซ็นหลักแล้ว และชื่อในบัญชีหรือชื่อครูที่ผูกไว้สะกดตรงกับชื่อใต้เส้นลงชื่อ (ช่องว่างไม่ต้องตรง) แล้วกด Ctrl+F5', '<b>อัปไฟล์ Word/Excel ไม่ได้:</b> ใช้ไฟล์ .docx / .xlsx ขนาดไม่เกิน 5 MB ถ้ารูปในไฟล์ใหญ่ให้ย่อรูปก่อน ถ้าแปลงเป็นเอกสารไม่สำเร็จ ให้เปิดใน Word/Excel แล้วบันทึกเป็นไฟล์ใหม่ก่อนอัป', '<b>บันทึกสอนแทน/สอนชดเชยไม่ได้ ขึ้นว่าบันทึกซ้ำ:</b> คาบหรือวันเวลานั้นมีคนลงไว้แล้ว อ่านชื่อผู้บันทึกในกล่องเตือน แล้วเปลี่ยนวันที่หรือคาบใหม่ ถ้าเป็นการลงผิดให้ผู้บันทึกเดิมหรือวิชาการแผนกยกเลิกรายการเดิมก่อน', '<b>ผู้บริหารบันทึกไม่ได้:</b> บัญชีผู้บริหารดูข้อมูลได้อย่างเดียวตามสิทธิ์ ให้ผู้รับผิดชอบงานนั้นเป็นผู้บันทึก', 'หากยังติดปัญหา เปิด ' + menu('issues') + ' พร้อมระบุเมนู ภาคเรียน และข้อความแจ้งเตือนที่พบ']));
   $$('[data-manual-jump]', el).forEach(function (button) {
     button.onclick = function () { var target = $('#man-' + button.dataset.manualJump, el); if (target) target.scrollIntoView({ block: 'start', behavior: 'smooth' }); };

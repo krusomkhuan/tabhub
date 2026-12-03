@@ -140,14 +140,16 @@ var Ot = (function () {
         });
         w.items = w.items.concat(mergeJoint(dayItems));
       });
-      // สอนแทน / สอนชดเชย ที่ครูคนนี้เป็นผู้สอน
+      // สอนแทน / สอนชดเชย ที่ครูคนนี้เป็นผู้สอน (คาบเรียนรวมลงไว้แถวละกลุ่ม ยุบเป็นชั่วโมงเดียวเหมือนคาบปกติ)
+      var subItems = [];
       (D.subs || []).forEach(function (r) {
         if (String(r.teacher_id) !== tid || w.dates.indexOf(String(r.date).slice(0, 10)) < 0 || String(r.status) === 'cancelled') return;
         var s = D.sessions.filter(function (x) { return String(x.id) === String(r.session_id); })[0] ||
           { id: r.session_id, group_id: r.group_id, course_id: r.course_id, teacher_ids: r.original_teacher_id };
         var date = String(r.date).slice(0, 10), day = dow(parse(date));
-        for (var p = n(r.start); p < n(r.start) + n(r.length); p++) w.items.push(item(D, s, date, day, p, tid, r));
+        for (var p = n(r.start); p < n(r.start) + n(r.length); p++) subItems.push(item(D, s, date, day, p, tid, r));
       });
+      w.items = w.items.concat(mergeJoint(subItems));
       w.items.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.period - b.period; });
     });
     return weeks;

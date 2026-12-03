@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta charset="utf-8">
+  <?!= include('PwaHead'); ?>
+  <?!= include('Styles'); ?>
+</head>
+<body>
+  <!-- แบบประเมินความพึงพอใจต่อระบบ TabHub: เปิดได้โดยไม่ต้องเข้าระบบ และไม่เก็บชื่อผู้ตอบ -->
+  <div class="content sv-wrap">
+    <header class="pub-hero">
+      <img src="assets/icon-192.png" alt="" width="64" height="64">
+      <div class="pub-hero-text"><h1>แบบประเมินความพึงพอใจ<br>ระบบ TabHub</h1><p id="svCollege"></p></div>
+      <button type="button" class="theme-btn" onclick="Theme.toggle()" aria-label="สลับโหมดกลางคืน" title="สลับโหมดกลางคืน"></button>
+    </header>
+    <div id="svOut" class="card muted">กำลังโหลด…</div>
+    <p class="app-ver">เวอร์ชัน <span id="svVer"></span> · <a href="?page=public">ดูตารางเรียน / ตารางสอน</a> · <a href="?page=pdpa">นโยบายคุ้มครองข้อมูลส่วนบุคคล</a></p>
+  </div>
+  <script>var PARAMS = <?!= params ?>;</script>
+  <script>
+  (function () {
+    var F = null, out = document.getElementById('svOut');
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+    function doneKey() { return 'tabhub_survey_' + (F.semester.id || 'x'); }
+    function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
+    document.getElementById('svVer').textContent = APP_VERSION;
+
+    function thanks(again) {
+      out.className = 'card sv-done';
+      out.innerHTML = '<div class="sv-done-ic">🙏</div><h2>ขอบคุณที่ร่วมประเมิน</h2><p class="muted">ความคิดเห็นของท่านจะนำไปปรับปรุงระบบ TabHub ให้ดียิ่งขึ้น' + (F.semester.label ? '<br>(รอบการประเมิน ภาคเรียนที่ ' + esc(F.semester.label) + ')' : '') + '</p>' +
+        (again ? '<button type="button" class="btn" id="svAgain">ตอบแบบประเมินอีกครั้ง (เช่น ใช้เครื่องนี้ร่วมกับผู้อื่น)</button>' : '');
+      var b = document.getElementById('svAgain');
+      if (b) b.onclick = function () { form(); window.scrollTo(0, 0); };
+    }
+
+    function form() {
+      out.className = '';
+      var sec = null, no = 0, html = '';
+      F.questions.forEach(function (q) {
+        if (q.sec !== sec) { if (sec !== null) html += '</div>'; sec = q.sec; html += '<div class="card sv-sec"><h3>' + esc(sec) + '</h3>'; }
+        no++;
+        html += '<fieldset class="sv-q" data-q="' + esc(q.id) + '"><legend><span class="sv-no">' + no + '</span>' + esc(q.text) + '</legend><div class="sv-scale">' +
+          [5, 4, 3, 2, 1].map(function (v) { return '<label class="sv-opt sv-v' + v + '"><input type="radio" name="' + esc(q.id) + '" value="' + v + '"><b>' + v + '</b><small>' + esc(F.levels[v]) + '</small></label>'; }).join('') +
+          '<label class="sv-opt sv-na"><input type="radio" name="' + esc(q.id) + '" value="0"><b>–</b><small>ไม่ได้ใช้</small></label></div></fieldset>';
+      });
+      if (sec !== null) html += '</div>';
+      out.innerHTML =
+        '<div class="card"><p style="margin:0">แบบประเมินนี้<b>ไม่เก็บชื่อผู้ตอบ</b> ใช้เวลาประมาณ 2 นาที เลือกระดับความพึงพอใจทุกข้อ ' +
+        '(5 = มากที่สุด … 1 = น้อยที่สุด) ข้อที่ไม่ได้ใช้งานให้เลือก “ไม่ได้ใช้”' + (F.semester.label ? '<br><span class="muted small">รอบการประเมิน ภาคเรียนที่ ' + esc(F.semester.label) + '</span>' : '') + '</p></div>' +
+        '<div class="card"><h3>สถานะผู้ตอบ <span class="sv-req">*</span></h3><div class="sv-groups">' +
+        Object.keys(F.groups).map(function (g) { return '<label class="sv-group"><input type="radio" name="svGroup" value="' + esc(g) + '"><span>' + ({ student: '🎓', teacher: '🧑‍🏫', executive: '🏛' }[g] || '👤') + ' ' + esc(F.groups[g]) + '</span></label>'; }).join('') +
+        '</div></div>' + html +
+        '<div class="card"><h3>ข้อเสนอแนะเพิ่มเติม</h3><textarea id="svC" rows="4" maxlength="1000" placeholder="สิ่งที่ชอบ สิ่งที่อยากให้ปรับปรุง หรือความสามารถที่อยากให้มีเพิ่ม (ไม่บังคับ)"></textarea>' +
+        '<input type="text" id="svW" name="website" tabindex="-1" autocomplete="off" class="sv-hp" aria-hidden="true">' +
+        '<div class="sv-submit"><span class="muted small" id="svLeft"></span><button type="button" class="btn pri" id="svGo">ส่งแบบประเมิน</button></div></div>';
+      var qs = Array.prototype.slice.call(out.querySelectorAll('.sv-q'));
+      function left() {
+        var n = qs.filter(function (f) { return !f.querySelector('input:checked'); }).length + (out.querySelector('[name=svGroup]:checked') ? 0 : 1);
+        document.getElementById('svLeft').textContent = n ? 'เหลืออีก ' + n + ' ข้อ' : 'ตอบครบแล้ว';
+        return n;
+      }
+      out.onchange = function (e) {
+        var f = e.target.closest('.sv-q, .card'); if (f) f.classList.remove('sv-miss');
+        left();
+      };
+      left();
+      document.getElementById('svGo').onclick = function () {
+        var g = out.querySelector('[name=svGroup]:checked'), miss = qs.filter(function (f) { return !f.querySelector('input:checked'); });
+        out.querySelectorAll('.sv-miss').forEach(function (x) { x.classList.remove('sv-miss'); });
+        if (!g) { var gc = out.querySelector('.sv-groups').closest('.card'); gc.classList.add('sv-miss'); gc.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        if (miss.length) { miss.forEach(function (f) { f.classList.add('sv-miss'); }); miss[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+        var scores = {};
+        qs.forEach(function (f) { scores[f.dataset.q] = Number(f.querySelector('input:checked').value); });
+        var btn = this; btn.disabled = true; btn.textContent = 'กำลังส่ง…';
+        google.script.run.withSuccessHandler(function () {
+          store(doneKey(), '1'); thanks(true); window.scrollTo(0, 0);
+        }).withFailureHandler(function (e) {
+          btn.disabled = false; btn.textContent = 'ส่งแบบประเมิน'; alert(e.message);
+        }).surveySubmit({ group: g.value, scores: scores, comment: document.getElementById('svC').value, website: document.getElementById('svW').value });
+      };
+    }
+
+    google.script.run.withSuccessHandler(function (f) {
+      F = f;
+      document.getElementById('svCollege').textContent = f.college_name || '';
+      if (!f.open) { out.className = 'card sv-done'; out.innerHTML = '<div class="sv-done-ic">🔒</div><h2>ขณะนี้ปิดรับแบบประเมิน</h2><p class="muted">ขอบคุณที่สนใจ กรุณารอประกาศเปิดรอบการประเมินครั้งถัดไป</p>'; return; }
+      if (store(doneKey()) === '1') thanks(true); else form();
+    }).withFailureHandler(function (e) { out.className = 'card'; out.textContent = e.message; }).surveyForm();
+  })();
+  </script>
+</body>
+</html>

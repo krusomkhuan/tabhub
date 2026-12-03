@@ -16,6 +16,7 @@ require_once __DIR__ . '/signatures.php';
 require_once __DIR__ . '/doc_files.php';
 require_once __DIR__ . '/backup.php';
 require_once __DIR__ . '/api_followup.php';
+require_once __DIR__ . '/survey.php';
 
 // เรียกจากเว็บได้เฉพาะรายการนี้เท่านั้น
 const API_ALLOW = [
@@ -34,6 +35,7 @@ const API_ALLOW = [
   'teachDocGet', 'teachDocSave', 'teachDocReset', 'docFileGet', 'docFileDownload', 'docFileSave', 'docFileDelete',
   'planHourType', 'planHourAllocation',
   'issueList', 'issueSave', 'issueReply', 'issueDelete', 'backupList', 'backupCreate', 'backupDownload', 'backupDelete', 'backupUploadChunk', 'backupRestore',
+  'surveyForm', 'surveySubmit', 'surveyResults', 'surveyConfig', 'surveyExport', 'surveyClear',
 ];
 const LOGIN_MAX_FAILS = 5;
 const LOGIN_WINDOW_SEC = 900;
@@ -240,6 +242,7 @@ function handle_request(): void {
     $pub = ($params['page'] ?? '') === 'public';
     send_headers(200, 'text/html; charset=utf-8');
     if (($params['page'] ?? '') === 'pdpa') { echo render_pdpa($params); return; }
+    if (($params['page'] ?? '') === 'survey') { echo render_page('Survey', $params, 'แบบประเมินความพึงพอใจระบบ TabHub'); return; }
     echo render_page($pub ? 'Public' : 'Index', $params, $pub ? 'ตารางเรียน / ตารางสอน' : 'ระบบจัดตารางเรียน–ตารางสอน');
     return;
   }

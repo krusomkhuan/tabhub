@@ -588,13 +588,21 @@ function listSubs() {
   api('otListSubs', S.token, OT.round).then(function (rows) {
     var today = new Date().toISOString().slice(0, 10);
     rows = rows.filter(function (r) { return r.status !== 'cancelled' && r.status !== 'deleted'; }).sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+    // คาบเรียนรวมลงไว้แถวละกลุ่ม แสดงเป็นแถวเดียว (แก้ไข/ยกเลิกแถวใดก็มีผลกับทุกกลุ่มของชุด)
+    var shown = [], at = {};
+    rows.forEach(function (r) {
+      var k = [r.type, r.original_teacher_id, r.teacher_id, r.course_id, String(r.original_date || '').slice(0, 10), String(r.date || '').slice(0, 10), r.start, r.length].join('|');
+      if (at[k] === undefined) { at[k] = shown.length; shown.push({ r: r, groups: [r.group_id] }); }
+      else if (shown[at[k]].groups.indexOf(r.group_id) < 0) shown[at[k]].groups.push(r.group_id);
+    });
     $('#sbList').innerHTML = '<div class="card"><div class="tablewrap"><table class="data"><thead><tr><th>ประเภท</th><th>ครูผู้สอนเดิม</th><th>ผู้สอน</th><th>วิชา / กลุ่ม</th><th>คาบเดิม</th><th>สอนจริง</th><th>รายงานผล</th><th></th></tr></thead><tbody>' +
-      (rows.map(function (r) {
+      (shown.map(function (x) {
+        var r = x.r;
         var c = courseOf(r.course_id), cancelled = r.status === 'cancelled';
         var rep = r.type !== 'makeup' ? '—' : String(r.report_done) === 'true' ? (r.report_doc ? '<span class="tag ok">รายงานในระบบแล้ว</span>' : '<span class="tag ok">แนบแล้ว</span>') + (r.report_link ? ' <a href="' + esc(r.report_link) + '" target="_blank" rel="noopener">ดู</a>' : '')
           : '<span class="tag ' + (today > r.report_due ? 'bad' : 'warn') + '">ครบกำหนด ' + thDate(r.report_due) + (today > r.report_due ? ' (เลยกำหนด)' : '') + '</span>';
         return '<tr' + (cancelled ? ' style="opacity:.45;text-decoration:line-through"' : '') + '><td>' + (r.type === 'sub' ? 'สอนแทน' : 'สอนชดเชย') + '<br><span class="small muted">' + esc(r.reason) + (subNote(r) ? ' · ' + esc(subNote(r)) : '') + '</span></td><td>' + esc(nm('Teachers', r.original_teacher_id)) + '</td><td>' + esc(nm('Teachers', r.teacher_id)) +
-          '</td><td>' + esc(c.code) + ' ' + esc(groupCode(r.group_id)) + '</td><td>' + thDate(r.original_date) + '</td><td>' + thDate(r.date) + ' คาบ ' + Grid.periodRange(S.settings, r.start, r.length) + '</td><td>' + rep + '</td><td style="white-space:nowrap">' +
+          '</td><td>' + esc(c.code) + ' ' + esc(x.groups.map(groupCode).join(', ')) + (x.groups.length > 1 ? ' <span class="small muted">(เรียนรวม)</span>' : '') + '</td><td>' + thDate(r.original_date) + '</td><td>' + thDate(r.date) + ' คาบ ' + Grid.periodRange(S.settings, r.start, r.length) + '</td><td>' + rep + '</td><td style="white-space:nowrap">' +
           (!cancelled ? '<button class="btn sm" data-req="' + esc(r.id) + '">ขออนุญาต</button> ' : '') + (!cancelled ? '<button class="btn sm" data-rep="' + esc(r.id) + '">รายงานการสอน</button> ' : '') + (!cancelled && (can('dept') || String(r.original_teacher_id) === String(S.me.teacher_id) || String(r.teacher_id) === String(S.me.teacher_id)) ? '<button class="btn sm" data-ed="' + esc(r.id) + '">แก้ไข</button> <button class="btn sm bad" data-cx="' + esc(r.id) + '">ยกเลิก</button>' : '') + '</td></tr>';
       }).join('') || '<tr><td colspan="8" class="muted">ไม่มีรายการ</td></tr>') + '</tbody></table></div></div>';
     // ใบขออนุญาตรวมทุกรายการชุดเดียวกัน (ครูเดิม ผู้สอน และเหตุผลเดียวกัน)
@@ -630,28 +638,96 @@ function subModal(kind, edit) {
     '<label class="f">คาบเรียน</label><select id="sbS"><option value="">— เลือกครูและวันที่ก่อน —</option></select>' +
     '<label class="f">จำนวนคาบ</label><input type="number" id="sbL" min="1">' +
     '<div id="sbSubBox"' + (isSub ? '' : ' style="display:none"') + '><label class="f">ครูผู้สอนแทน</label><select id="sbBy">' + tOpts('') + '</select></div>' +
-    '<div id="sbMkBox"' + (isSub ? ' style="display:none"' : '') + '><div class="row"><div class="grow"><label class="f">วันที่สอนชดเชย</label><input type="date" id="sbMD"></div><div class="grow"><label class="f">เริ่มคาบที่</label><select id="sbMS"><option value="">— เลือกคาบ —</option>' + Grid.periodOptions(S.settings) + '</select></div></div>' +
-    '<p class="small muted">ระบบจะกำหนดวันส่งรายงานผลการสอนชดเชย = วันที่สอนชดเชย + ' + (S.settings.ot_makeup_report_days || 7) + ' วัน</p></div>' +
+    '<div id="sbMkBox"' + (isSub ? ' style="display:none"' : '') + '><div id="sbParts"></div>' +
+    (edit ? '' : '<button type="button" class="btn sm" id="sbAddPart">➕ แบ่งคาบไปสอนอีกช่วง</button> <span class="small muted" id="sbPartSum"></span>') +
+    '<p class="small muted">เลือกวันปกติหรือวันเสาร์-อาทิตย์ได้ ต้องเป็นคาบที่ครูและนักเรียนว่างตรงกัน (ตัวเลือกคาบแสดงคาบที่ไม่ว่างให้) · ระบบจะกำหนดวันส่งรายงานผลการสอนชดเชย = วันที่สอนชดเชย + ' + (S.settings.ot_makeup_report_days || 7) + ' วัน (แต่ละช่วงนับแยกกัน)</p></div>' +
     '<label class="f">หมายเหตุ / เลขที่คำสั่ง</label><input id="sbN">' +
     '<div id="sbWarn"></div><div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="sbGo">บันทึก</button></div>');
   function type() { return kind; }
+  var jointRep = {}, jointOf = {};
+  /* ---- สอนชดเชย: แบ่งคาบได้หลายช่วง แต่ละช่วงมีวันที่ คาบเริ่ม จำนวนคาบ ---- */
+  function partRows() { return $$('#sbParts .sb-part', m); }
+  function parts() {
+    return partRows().map(function (row) {
+      return { date: $('[data-p=date]', row).value, start: $('[data-p=start]', row).value, length: partRows().length > 1 ? $('[data-p=len]', row).value : $('#sbL').value };
+    });
+  }
+  // คาบที่ครูหรือนักเรียน (ทุกกลุ่มของคาบเรียนรวม) ไม่ว่างตามตาราง วันที่ไม่มีตารางเรียน (เสาร์-อาทิตย์) ว่างทั้งวัน
+  function slotBusy(date, p) {
+    if (!date) return '';
+    var C = ctx(), day = Ot.dow(Ot.parse(date)), tid = String($('#sbO').value || '');
+    if (C.days.indexOf(day) < 0) return '';
+    var k = day + '-' + p, groups = (jointOf[$('#sbS').value] || []).map(function (x) { return String(x.group_id); });
+    if (C.locked[k]) return C.locked[k];
+    if (C.teachers[tid] && C.teachers[tid].un[k]) return 'ครูไม่ว่าง/PLC';
+    var hit = S.sessions.filter(function (x) { return Number(x.day) === day && Number(x.start) <= p && p < Number(x.start) + Number(x.length); });
+    if (hit.some(function (x) { return Sched.ids(x.teacher_ids).indexOf(tid) >= 0; })) return 'ครูมีสอน';
+    if (hit.some(function (x) { return groups.indexOf(String(x.group_id)) >= 0; })) return 'นักเรียนมีเรียน';
+    return '';
+  }
+  function markStarts(row) {
+    var date = $('[data-p=date]', row).value;
+    $$('[data-p=start] option', row).forEach(function (o) {
+      if (!o.value) return;
+      if (o.dataset.base === undefined) o.dataset.base = o.text;
+      var why = slotBusy(date, Number(o.value));
+      o.text = o.dataset.base + (why ? ' ✖ ไม่ว่าง (' + why + ')' : date ? ' ✓ ว่าง' : '');
+    });
+  }
+  function partSum() {
+    var el = $('#sbPartSum'), n = partRows().length, total = Number($('#sbL').value) || 0;
+    partRows().forEach(function (row, i) { $('[data-p=lenBox]', row).style.display = n > 1 ? '' : 'none'; $('[data-p=del]', row).style.display = n > 1 ? '' : 'none'; $('[data-p=no]', row).textContent = n > 1 ? 'ช่วงที่ ' + (i + 1) : ''; });
+    if (!el) return;
+    var sum = parts().reduce(function (a, p) { return a + (Number(p.length) || 0); }, 0);
+    el.textContent = n > 1 ? 'รวม ' + sum + ' จาก ' + total + ' คาบ' : '';
+    el.style.color = n > 1 && sum !== total ? '#b42318' : '';
+  }
+  function addPart(v) {
+    v = v || {};
+    var row = document.createElement('div');
+    row.className = 'sb-part';
+    row.innerHTML = '<div class="small" data-p="no" style="font-weight:600;margin-top:6px"></div><div class="row"><div class="grow"><label class="f">วันที่สอนชดเชย</label><input type="date" data-p="date"></div><div class="grow"><label class="f">เริ่มคาบที่</label><select data-p="start"><option value="">— เลือกคาบ —</option>' + Grid.periodOptions(S.settings) + '</select></div>' +
+      '<div data-p="lenBox" style="width:90px"><label class="f">จำนวนคาบ</label><input type="number" min="1" data-p="len"></div><div data-p="del" style="align-self:flex-end"><button type="button" class="btn sm" title="ลบช่วงนี้">✕</button></div></div>';
+    $('#sbParts').appendChild(row);
+    $('[data-p=date]', row).value = v.date || '';
+    $('[data-p=start]', row).value = v.start || '';
+    $('[data-p=len]', row).value = v.length || '';
+    $('[data-p=date]', row).addEventListener('change', function () { markStarts(row); checkDup(); });
+    $('[data-p=start]', row).addEventListener('change', checkDup);
+    $('[data-p=len]', row).addEventListener('change', function () { partSum(); checkDup(); });
+    $('[data-p=del] button', row).onclick = function () { row.remove(); partSum(); checkDup(); };
+    markStarts(row); partSum();
+    return row;
+  }
+  function markAllStarts() { partRows().forEach(markStarts); }
   function fillSessions() {
     var tid = $('#sbO').value, od = $('#sbOD').value;
     if (!tid || !od) return;
     var day = Ot.dow(Ot.parse(od));
     var ss = S.sessions.filter(function (s) { return Sched.ids(s.teacher_ids).indexOf(String(tid)) >= 0 && Number(s.day) === day; }).sort(function (a, b) { return a.start - b.start; });
     var C = ctx();
-    $('#sbS').innerHTML = ss.length ? ss.map(function (s) {
-      var wp = Sched.isWorkplace(s, C);
-      return '<option value="' + esc(s.id) + '" data-len="' + s.length + '"' + (wp ? ' disabled' : '') + '>คาบ ' + Grid.periodRange(S.settings, s.start, s.length) + ' · ' + esc(courseOf(s.course_id).code + ' ' + courseOf(s.course_id).name) + ' · ' + esc(groupCode(s.group_id)) + (wp ? ' (ฝึกงาน/ทวิภาคี — ห้ามชดเชย)' : '') + '</option>';
+    // คาบเรียนรวม (วิชา ห้อง เวลาเดียวกัน หลายกลุ่ม) แสดงเป็นตัวเลือกเดียว ระบบบันทึกให้ครบทุกกลุ่ม (ตรงกับ ot_joint_sessions)
+    var joint = [], at = {};
+    ss.forEach(function (s) {
+      var k = [s.start, s.length, s.course_id, s.room_id || ''].join('|');
+      if (at[k] === undefined) { at[k] = joint.length; joint.push([s]); } else joint[at[k]].push(s);
+    });
+    jointRep = {}; jointOf = {};
+    joint.forEach(function (list) { jointOf[String(list[0].id)] = list; list.forEach(function (x) { jointRep[String(x.id)] = String(list[0].id); }); });
+    $('#sbS').innerHTML = joint.length ? joint.map(function (list) {
+      var s = list[0], wp = Sched.isWorkplace(s, C);
+      return '<option value="' + esc(s.id) + '" data-len="' + s.length + '"' + (wp ? ' disabled' : '') + '>คาบ ' + Grid.periodRange(S.settings, s.start, s.length) + ' · ' + esc(courseOf(s.course_id).code + ' ' + courseOf(s.course_id).name) + ' · ' + esc(list.map(function (x) { return groupCode(x.group_id); }).join(', ')) + (list.length > 1 ? ' (เรียนรวม)' : '') + (wp ? ' (ฝึกงาน/ทวิภาคี — ห้ามชดเชย)' : '') + '</option>';
     }).join('') : '<option value="">ไม่มีคาบสอนในวันนี้</option>';
     var o = $('#sbS').selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len;
+    markAllStarts(); partSum();
     checkDup();
   }
   $('#sbOD').onchange = fillSessions;
   function buildRec() {
+    var mk = type() === 'makeup', ps = mk ? parts() : [], first = ps[0] || {};
     var rec = { round_id: OT.round, type: type(), reason: $('#sbWhy').value, original_teacher_id: $('#sbO').value, original_date: $('#sbOD').value, session_id: $('#sbS').value,
-      length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: type() === 'makeup' ? $('#sbMD').value : $('#sbOD').value, start: type() === 'makeup' ? $('#sbMS').value : '', note: $('#sbN').value };
+      length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: mk ? first.date || '' : $('#sbOD').value, start: mk ? first.start || '' : '', note: $('#sbN').value };
+    if (ps.length > 1) rec.parts = ps; // แบ่งคาบ: บันทึกแยกรายการละช่วง
     if (edit) rec.id = edit.id;
     return rec;
   }
@@ -673,7 +749,7 @@ function subModal(kind, edit) {
     }).withFailureHandler(function () {}).otCheckSub(S.token, rec);
   }
   function showDup(msg) {
-    $('#sbWarn').innerHTML = msg ? '<ul class="problems"><li><b>⚠️ บันทึกซ้ำไม่ได้</b><br>' + esc(msg) + '</li></ul>' : '';
+    $('#sbWarn').innerHTML = msg ? '<ul class="problems"><li><b>⚠️ ' + (/ซ้ำ|ชนกับ/.test(msg) ? 'บันทึกซ้ำไม่ได้' : 'บันทึกไม่ได้') + '</b><br>' + esc(msg) + '</li></ul>' : '';
     $('#sbGo').disabled = !!msg;
   }
   var me = String(S.me.teacher_id || '');
@@ -713,8 +789,19 @@ function subModal(kind, edit) {
       lockSelf();
     } else { $('#sbO').value = me; $('#sbO').disabled = true; origSearch.hidden = true; }
   }
-  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; checkDup(); };
-  ['#sbL', '#sbBy', '#sbMD', '#sbMS'].forEach(function (q) { $(q).addEventListener('change', checkDup); });
+  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; markAllStarts(); partSum(); checkDup(); };
+  ['#sbL', '#sbBy'].forEach(function (q) { $(q).addEventListener('change', function () { partSum(); checkDup(); }); });
+  if (!isSub) {
+    addPart();
+    if ($('#sbAddPart')) $('#sbAddPart').onclick = function () {
+      // ช่วงแรกที่ยังไม่ได้ระบุจำนวนคาบใช้จำนวนคาบทั้งหมดก่อนแบ่ง ช่วงใหม่ได้คาบที่เหลือ (อย่างน้อย 1)
+      var rows = partRows(), total = Number($('#sbL').value) || 0;
+      if (rows.length === 1 && !$('[data-p=len]', rows[0]).value) $('[data-p=len]', rows[0]).value = Math.max(1, total - 1);
+      var used = parts().reduce(function (a, p) { return a + (Number(p.length) || 0); }, 0);
+      addPart({ length: Math.max(1, total - used) });
+      checkDup();
+    };
+  }
   if (edit) {
     // ใส่ข้อมูลของรายการเดิมลงฟอร์ม (เหตุผลที่ไม่อยู่ในตัวเลือกให้เพิ่มเป็นตัวเลือก)
     var why = $('#sbWhy');
@@ -724,22 +811,27 @@ function subModal(kind, edit) {
     lockSelf();
     $('#sbOD').value = String(edit.original_date || '').slice(0, 10);
     fillSessions();
-    $('#sbS').value = String(edit.session_id || '');
+    $('#sbS').value = jointRep[String(edit.session_id || '')] || String(edit.session_id || '');
     $('#sbL').value = edit.length || '';
     if (isSub) $('#sbBy').value = String(edit.teacher_id || '');
-    else { $('#sbMD').value = String(edit.date || '').slice(0, 10); $('#sbMS').value = String(edit.start || ''); }
+    else { var pr = partRows()[0]; $('[data-p=date]', pr).value = String(edit.date || '').slice(0, 10); $('[data-p=start]', pr).value = String(edit.start || ''); markStarts(pr); }
     $('#sbN').value = edit.note || '';
     checkDup();
   }
   $('#sbGo').onclick = function () {
     var rec = buildRec();
     if (type() === 'makeup' && (!rec.date || !rec.start)) return toast('ระบุวันที่และคาบที่สอนชดเชย', 1);
+    if (rec.parts) {
+      if (rec.parts.some(function (p) { return !p.date || !p.start || !(Number(p.length) >= 1); })) return toast('ระบุวันที่ คาบเริ่ม และจำนวนคาบให้ครบทุกช่วง', 1);
+      var sum = rec.parts.reduce(function (a, p) { return a + Number(p.length); }, 0);
+      if (sum !== Number(rec.length)) return toast('รวมคาบที่แบ่ง (' + sum + ') ต้องเท่ากับจำนวนคาบ (' + rec.length + ')', 1);
+    }
     api('otSaveSub', S.token, rec).then(function (r) {
       if (r.warnings.length) {
         modal('<h3>บันทึกแล้ว — โปรดตรวจสิทธิ์</h3><ul class="problems">' + r.warnings.map(function (w) { return '<li class="soft">' + esc(w) + '</li>'; }).join('') + '</ul><p class="small muted">ระบบจะไม่ให้ล็อกใบเบิกถ้าชั่วโมงสอนแทนที่เลือกเบิกเกินสิทธิ์</p><div class="actions"><button class="btn pri" onclick="closeModal()">ตกลง</button></div>');
       } else { closeModal(); toast('บันทึกแล้ว'); }
       listSubs();
-    }).catch(function (e) { var msg = (e && e.message) || ''; if (msg.indexOf('ซ้ำ') >= 0 || msg.indexOf('ชนกับ') >= 0) showDup(msg); });
+    }).catch(function (e) { var msg = (e && e.message) || ''; if (/ซ้ำ|ชนกับ|ไม่ว่างตรงกัน|ช่วงที่|เกินคาบเดิม/.test(msg)) showDup(msg); });
   };
 }
 
