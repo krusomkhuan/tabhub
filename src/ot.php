@@ -144,7 +144,11 @@ function ot_item(array $D, array $s, string $date, int $day, int $p, string $tid
         if (!js_true($it['absent'])) $it['absent'] = $r['type'] === 'makeup' ? 'สอนชดเชยวันอื่น' : 'มีผู้สอนแทน';
       }
     }
-    if ($madeUp && !$other) { $it['absent'] = ''; $it['made_up'] = substr((string)$madeUp['date'], 0, 10); }
+    if ($madeUp && !$other) {
+      // คาบเรียนรวมที่แยกกลุ่มไปสอนชดเชย: นับคาบเดิมเมื่อรายงานผลครบทุกกลุ่มแล้ว (ยุบเป็นชั่วโมงเดียว)
+      if (ot_joint_makeup_waiting($D, $s, $tid, $date)) $it['absent'] = 'รอรายงานผลสอนชดเชยครบทุกกลุ่มของคาบเรียนรวม';
+      else { $it['absent'] = ''; $it['made_up'] = substr((string)$madeUp['date'], 0, 10); }
+    }
   } elseif ($sub['type'] === 'sub' && ot_own_session_at($D['sessions'], $tid, $day, $p, (string)$s['id'])) {
     // ระเบียบข้อ 8: ครูผู้สอนแทนเบิกได้เฉพาะคาบที่ตารางสอนของตนเองว่าง
     $it['absent'] = 'ดูแลแทนขณะมีคาบสอนของตนเอง — เบิกไม่ได้';
@@ -167,6 +171,22 @@ function ot_own_session_at(array $sessions, string $tid, int $day, int $p, strin
   return false;
 }
 
+/** คาบเรียนรวม: กลุ่มอื่นของคาบเดียวกันยังมีสอนแทน/สอนชดเชยที่ยังไม่รายงานผล (ต้องตรงกับ Ot.jointMakeupWaiting) */
+function ot_joint_makeup_waiting(array $D, array $s, string $tid, string $date): bool {
+  foreach ($D['sessions'] as $x) {
+    if ((string)$x['id'] === (string)$s['id'] || (string)$x['group_id'] === (string)$s['group_id'] || (string)($x['semester_id'] ?? '') !== (string)($s['semester_id'] ?? '')
+      || num($x['day']) !== num($s['day']) || num($x['start']) !== num($s['start']) || num($x['length']) !== num($s['length'])
+      || (string)$x['course_id'] !== (string)$s['course_id'] || (string)($x['room_id'] ?? '') !== (string)($s['room_id'] ?? '')
+      || !in_array($tid, explode(',', (string)$x['teacher_ids']), true)) continue;
+    foreach ($D['subs'] as $r) {
+      $od = js_true($r['original_date'] ?? '') ? $r['original_date'] : $r['date'];
+      if ((string)$r['original_teacher_id'] === $tid && (string)$r['session_id'] === (string)$x['id'] && substr((string)$od, 0, 10) === $date
+        && !in_array((string)$r['status'], ['cancelled', 'deleted'], true) && !ot_makeup_reported($r, $tid)) return true;
+    }
+  }
+  return false;
+}
+
 /** สอนชดเชยโดยครูคนเดิมที่รายงานผลแล้ว จึงนับชั่วโมงที่คาบเดิมได้ */
 function ot_makeup_reported(array $r, string $tid): bool {
   return ($r['type'] ?? '') === 'makeup' && (string)($r['report_done'] ?? '') === 'true'
@@ -179,7 +199,7 @@ function ot_makeup_reported(array $r, string $tid): bool {
 function ot_merge_joint(array $items): array {
   $out = []; $at = [];
   foreach ($items as $it) {
-    $k = implode('|', [$it['date'], $it['period'], $it['course_id'], $it['room_id'], $it['level'], $it['blocked'], $it['absent'], $it['no_claim'] ?? '', $it['made_up'] ?? '', $it['pending'] ?? '']);
+    $k = implode('|', [$it['date'], $it['period'], $it['course_id'], $it['room_id'], $it['level'], $it['blocked'], $it['absent'], $it['no_claim'] ?? '', js_true($it['made_up'] ?? '') ? '1' : '', $it['pending'] ?? '']);
     if (isset($at[$k]) && !in_array($it['group_id'], $out[$at[$k]]['group_ids'], true)) {
       $m = &$out[$at[$k]];
       $m['group_ids'][] = $it['group_id']; $m['keys'][] = $it['key']; $m['session_ids'][] = $it['session_id'];

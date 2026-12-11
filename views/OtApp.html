@@ -639,7 +639,7 @@ function subModal(kind, edit) {
     '<label class="f">จำนวนคาบ</label><input type="number" id="sbL" min="1">' +
     '<div id="sbSubBox"' + (isSub ? '' : ' style="display:none"') + '><label class="f">ครูผู้สอนแทน</label><select id="sbBy">' + tOpts('') + '</select></div>' +
     '<div id="sbMkBox"' + (isSub ? ' style="display:none"' : '') + '><div id="sbParts"></div>' +
-    (edit ? '' : '<button type="button" class="btn sm" id="sbAddPart">➕ แบ่งคาบไปสอนอีกช่วง</button> <span class="small muted" id="sbPartSum"></span>') +
+    (edit ? '' : '<button type="button" class="btn sm" id="sbAddPart">➕ แบ่งคาบไปสอนอีกช่วง</button> <button type="button" class="btn sm" id="sbSplitGroup" style="display:none">👥 แยกกลุ่มไปสอนอีกช่วง</button> <span class="small muted" id="sbPartSum"></span>') +
     '<p class="small muted">เลือกวันปกติหรือวันเสาร์-อาทิตย์ได้ ต้องเป็นคาบที่ครูและนักเรียนว่างตรงกัน (ตัวเลือกคาบแสดงคาบที่ไม่ว่างให้) · ระบบจะกำหนดวันส่งรายงานผลการสอนชดเชย = วันที่สอนชดเชย + ' + (S.settings.ot_makeup_report_days || 7) + ' วัน (แต่ละช่วงนับแยกกัน)</p></div>' +
     '<label class="f">หมายเหตุ / เลขที่คำสั่ง</label><input id="sbN">' +
     '<div id="sbWarn"></div><div class="actions"><button class="btn" onclick="closeModal()">ยกเลิก</button><button class="btn pri" id="sbGo">บันทึก</button></div>');
@@ -647,17 +647,42 @@ function subModal(kind, edit) {
   var jointRep = {}, jointOf = {};
   /* ---- สอนชดเชย: แบ่งคาบได้หลายช่วง แต่ละช่วงมีวันที่ คาบเริ่ม จำนวนคาบ ---- */
   function partRows() { return $$('#sbParts .sb-part', m); }
+  // คาบเรียนรวม: แต่ละช่วงเลือกกลุ่มที่จะสอนชดเชยได้ (นักเรียนว่างไม่ตรงกัน แยกกลุ่มไปคนละวันเวลา) ไม่แสดงตอนแก้ไขรายการ
+  function jointGroups() { return (jointOf[$('#sbS').value] || []).map(function (x) { return String(x.group_id); }); }
+  function canSplit() { return !edit && jointGroups().length > 1; }
+  function rowGroups(row) {
+    if (!canSplit()) return null;
+    return $$('[data-p=groups] input:checked', row).map(function (c) { return c.value; });
+  }
+  function renderGroups(row, pick) {
+    var box = $('[data-p=groups]', row), gs = jointGroups();
+    if (!canSplit()) { box.innerHTML = ''; box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = '<span class="small">กลุ่มที่สอนชดเชยในช่วงนี้: </span>' + gs.map(function (g) {
+      return '<label class="small" style="margin-right:10px;white-space:nowrap"><input type="checkbox" value="' + esc(g) + '"' + (!pick || pick.indexOf(g) >= 0 ? ' checked' : '') + '> ' + esc(groupCode(g)) + '</label>';
+    }).join('');
+    $$('input', box).forEach(function (c) { c.addEventListener('change', function () { markStarts(row); partSum(); checkDup(); }); });
+  }
   function parts() {
     return partRows().map(function (row) {
-      return { date: $('[data-p=date]', row).value, start: $('[data-p=start]', row).value, length: partRows().length > 1 ? $('[data-p=len]', row).value : $('#sbL').value };
+      var p = { date: $('[data-p=date]', row).value, start: $('[data-p=start]', row).value, length: partRows().length > 1 ? $('[data-p=len]', row).value : $('#sbL').value }, g = rowGroups(row);
+      if (g) p.groups = g;
+      return p;
     });
   }
+  /** คาบที่ลงแล้วรายกลุ่ม {group: คาบ} (ช่วงที่ไม่ได้แยกกลุ่ม = ทุกกลุ่ม) */
+  function groupSums() {
+    var out = {}, all = jointGroups();
+    all.forEach(function (g) { out[g] = 0; });
+    parts().forEach(function (p) { (p.groups || all).forEach(function (g) { out[g] = (out[g] || 0) + (Number(p.length) || 0); }); });
+    return out;
+  }
   // คาบที่ครูหรือนักเรียน (ทุกกลุ่มของคาบเรียนรวม) ไม่ว่างตามตาราง วันที่ไม่มีตารางเรียน (เสาร์-อาทิตย์) ว่างทั้งวัน
-  function slotBusy(date, p) {
+  function slotBusy(date, p, only) {
     if (!date) return '';
     var C = ctx(), day = Ot.dow(Ot.parse(date)), tid = String($('#sbO').value || '');
     if (C.days.indexOf(day) < 0) return '';
-    var k = day + '-' + p, groups = (jointOf[$('#sbS').value] || []).map(function (x) { return String(x.group_id); });
+    var k = day + '-' + p, groups = only || jointGroups();
     if (C.locked[k]) return C.locked[k];
     if (C.teachers[tid] && C.teachers[tid].un[k]) return 'ครูไม่ว่าง/PLC';
     var hit = S.sessions.filter(function (x) { return Number(x.day) === day && Number(x.start) <= p && p < Number(x.start) + Number(x.length); });
@@ -670,14 +695,25 @@ function subModal(kind, edit) {
     $$('[data-p=start] option', row).forEach(function (o) {
       if (!o.value) return;
       if (o.dataset.base === undefined) o.dataset.base = o.text;
-      var why = slotBusy(date, Number(o.value));
+      var why = slotBusy(date, Number(o.value), rowGroups(row));
       o.text = o.dataset.base + (why ? ' ✖ ไม่ว่าง (' + why + ')' : date ? ' ✓ ว่าง' : '');
     });
   }
   function partSum() {
     var el = $('#sbPartSum'), n = partRows().length, total = Number($('#sbL').value) || 0;
     partRows().forEach(function (row, i) { $('[data-p=lenBox]', row).style.display = n > 1 ? '' : 'none'; $('[data-p=del]', row).style.display = n > 1 ? '' : 'none'; $('[data-p=no]', row).textContent = n > 1 ? 'ช่วงที่ ' + (i + 1) : ''; });
+    if ($('#sbSplitGroup')) $('#sbSplitGroup').style.display = canSplit() ? '' : 'none';
     if (!el) return;
+    if (canSplit()) {
+      // แยกกลุ่ม: แต่ละกลุ่มต้องลงครบจำนวนคาบ กลุ่มที่ยังไม่ได้เลือกในช่วงใดบันทึกภายหลังได้
+      var gs = groupSums(), bad = false;
+      el.innerHTML = Object.keys(gs).map(function (g) {
+        var v = gs[g], off = v && v !== total; bad = bad || off;
+        return '<span style="margin-right:8px' + (off ? ';color:#b42318' : '') + '">' + esc(groupCode(g)) + ' ' + (v ? v + '/' + total + ' คาบ' : 'ยังไม่ลง (บันทึกภายหลังได้)') + '</span>';
+      }).join('');
+      el.style.color = '';
+      return;
+    }
     var sum = parts().reduce(function (a, p) { return a + (Number(p.length) || 0); }, 0);
     el.textContent = n > 1 ? 'รวม ' + sum + ' จาก ' + total + ' คาบ' : '';
     el.style.color = n > 1 && sum !== total ? '#b42318' : '';
@@ -687,8 +723,9 @@ function subModal(kind, edit) {
     var row = document.createElement('div');
     row.className = 'sb-part';
     row.innerHTML = '<div class="small" data-p="no" style="font-weight:600;margin-top:6px"></div><div class="row"><div class="grow"><label class="f">วันที่สอนชดเชย</label><input type="date" data-p="date"></div><div class="grow"><label class="f">เริ่มคาบที่</label><select data-p="start"><option value="">— เลือกคาบ —</option>' + Grid.periodOptions(S.settings) + '</select></div>' +
-      '<div data-p="lenBox" style="width:90px"><label class="f">จำนวนคาบ</label><input type="number" min="1" data-p="len"></div><div data-p="del" style="align-self:flex-end"><button type="button" class="btn sm" title="ลบช่วงนี้">✕</button></div></div>';
+      '<div data-p="lenBox" style="width:90px"><label class="f">จำนวนคาบ</label><input type="number" min="1" data-p="len"></div><div data-p="del" style="align-self:flex-end"><button type="button" class="btn sm" title="ลบช่วงนี้">✕</button></div></div><div data-p="groups" style="margin-top:4px"></div>';
     $('#sbParts').appendChild(row);
+    renderGroups(row, v.groups);
     $('[data-p=date]', row).value = v.date || '';
     $('[data-p=start]', row).value = v.start || '';
     $('[data-p=len]', row).value = v.length || '';
@@ -719,6 +756,7 @@ function subModal(kind, edit) {
       return '<option value="' + esc(s.id) + '" data-len="' + s.length + '"' + (wp ? ' disabled' : '') + '>คาบ ' + Grid.periodRange(S.settings, s.start, s.length) + ' · ' + esc(courseOf(s.course_id).code + ' ' + courseOf(s.course_id).name) + ' · ' + esc(list.map(function (x) { return groupCode(x.group_id); }).join(', ')) + (list.length > 1 ? ' (เรียนรวม)' : '') + (wp ? ' (ฝึกงาน/ทวิภาคี — ห้ามชดเชย)' : '') + '</option>';
     }).join('') : '<option value="">ไม่มีคาบสอนในวันนี้</option>';
     var o = $('#sbS').selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len;
+    partRows().forEach(function (row) { renderGroups(row); });
     markAllStarts(); partSum();
     checkDup();
   }
@@ -728,6 +766,7 @@ function subModal(kind, edit) {
     var rec = { round_id: OT.round, type: type(), reason: $('#sbWhy').value, original_teacher_id: $('#sbO').value, original_date: $('#sbOD').value, session_id: $('#sbS').value,
       length: $('#sbL').value, teacher_id: type() === 'sub' ? $('#sbBy').value : $('#sbO').value, date: mk ? first.date || '' : $('#sbOD').value, start: mk ? first.start || '' : '', note: $('#sbN').value };
     if (ps.length > 1) rec.parts = ps; // แบ่งคาบ: บันทึกแยกรายการละช่วง
+    else if (first.groups) rec.groups = first.groups; // ช่วงเดียวแต่เลือกเฉพาะบางกลุ่มของคาบเรียนรวม
     if (edit) rec.id = edit.id;
     return rec;
   }
@@ -789,7 +828,7 @@ function subModal(kind, edit) {
       lockSelf();
     } else { $('#sbO').value = me; $('#sbO').disabled = true; origSearch.hidden = true; }
   }
-  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; markAllStarts(); partSum(); checkDup(); };
+  $('#sbS').onchange = function () { var o = this.selectedOptions[0]; if (o && o.dataset.len) $('#sbL').value = o.dataset.len; partRows().forEach(function (row) { renderGroups(row); }); markAllStarts(); partSum(); checkDup(); };
   ['#sbL', '#sbBy'].forEach(function (q) { $(q).addEventListener('change', function () { partSum(); checkDup(); }); });
   if (!isSub) {
     addPart();
@@ -800,6 +839,20 @@ function subModal(kind, edit) {
       var used = parts().reduce(function (a, p) { return a + (Number(p.length) || 0); }, 0);
       addPart({ length: Math.max(1, total - used) });
       checkDup();
+    };
+    // แยกกลุ่ม: ช่วงใหม่สอนครบจำนวนคาบ ให้กลุ่มที่ยังลงไม่ครบ (ช่วงเดิมเอากลุ่มนั้นออก)
+    if ($('#sbSplitGroup')) $('#sbSplitGroup').onclick = function () {
+      var rows = partRows(), total = Number($('#sbL').value) || 0;
+      if (rows.length === 1 && !$('[data-p=len]', rows[0]).value) $('[data-p=len]', rows[0]).value = total;
+      var gs = groupSums(), rest = Object.keys(gs).filter(function (g) { return gs[g] < total; });
+      if (!rest.length && rows.length) {
+        // ทุกกลุ่มลงครบแล้ว: ย้ายกลุ่มท้ายสุดของช่วงสุดท้ายไปช่วงใหม่
+        var last = rows[rows.length - 1], on = $$('[data-p=groups] input:checked', last);
+        if (on.length < 2) return toast('ช่วงสุดท้ายเหลือกลุ่มเดียวแล้ว — ยกเลิกการติ๊กกลุ่มในช่วงเดิมก่อนแล้วจึงแยก', 1);
+        on[on.length - 1].checked = false; rest = [on[on.length - 1].value];
+      }
+      var row = addPart({ length: total, groups: rest });
+      markStarts(row); partSum(); checkDup();
     };
   }
   if (edit) {
@@ -821,10 +874,17 @@ function subModal(kind, edit) {
   $('#sbGo').onclick = function () {
     var rec = buildRec();
     if (type() === 'makeup' && (!rec.date || !rec.start)) return toast('ระบุวันที่และคาบที่สอนชดเชย', 1);
+    if ((rec.parts || [rec]).some(function (p) { return p.groups && !p.groups.length; })) return toast('เลือกกลุ่มเรียนที่จะสอนชดเชยอย่างน้อย 1 กลุ่มในทุกช่วง', 1);
     if (rec.parts) {
       if (rec.parts.some(function (p) { return !p.date || !p.start || !(Number(p.length) >= 1); })) return toast('ระบุวันที่ คาบเริ่ม และจำนวนคาบให้ครบทุกช่วง', 1);
-      var sum = rec.parts.reduce(function (a, p) { return a + Number(p.length); }, 0);
-      if (sum !== Number(rec.length)) return toast('รวมคาบที่แบ่ง (' + sum + ') ต้องเท่ากับจำนวนคาบ (' + rec.length + ')', 1);
+      if (canSplit()) {
+        // แยกกลุ่ม: กลุ่มที่ลงต้องครบจำนวนคาบ (กลุ่มที่ไม่ได้ลงเลย บันทึกภายหลังได้)
+        var gs = groupSums(), off = Object.keys(gs).filter(function (g) { return gs[g] && gs[g] !== Number(rec.length); });
+        if (off.length) return toast('คาบที่ลงของกลุ่ม ' + off.map(groupCode).join(', ') + ' ต้องรวมเท่ากับจำนวนคาบ (' + rec.length + ')', 1);
+      } else {
+        var sum = rec.parts.reduce(function (a, p) { return a + Number(p.length); }, 0);
+        if (sum !== Number(rec.length)) return toast('รวมคาบที่แบ่ง (' + sum + ') ต้องเท่ากับจำนวนคาบ (' + rec.length + ')', 1);
+      }
     }
     api('otSaveSub', S.token, rec).then(function (r) {
       if (r.warnings.length) {

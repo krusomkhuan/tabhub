@@ -293,6 +293,7 @@ function api_otSaveSub($token = '', $rec = []) {
         foreach ($parts as $i => $p) {
           $p = (array)$p;
           $one = array_merge($rec, ['date' => $p['date'] ?? '', 'start' => $p['start'] ?? '', 'length' => $p['length'] ?? '']);
+          if (is_array($p['groups'] ?? null)) $one['groups'] = $p['groups'];
           unset($one['parts']);
           if (!js_true($one['date']) || !js_true($one['start']) || num($one['length']) < 1) throw new Exception('ช่วงที่ ' . ($i + 1) . ': ระบุวันที่ คาบเริ่ม และจำนวนคาบที่สอนชดเชย');
           try { $r = ot_save_sub_one($me, $one, '', $origId); }
@@ -303,7 +304,11 @@ function api_otSaveSub($token = '', $rec = []) {
       return ['ok' => true, 'warnings' => $warnings, 'id' => $ids[0] ?? '', 'ids' => $ids];
     });
   }
-  if (count($parts) === 1) $rec = array_merge($rec, ['date' => ((array)$parts[0])['date'] ?? '', 'start' => ((array)$parts[0])['start'] ?? '', 'length' => ((array)$parts[0])['length'] ?? '']);
+  if (count($parts) === 1) {
+    $p0 = (array)$parts[0];
+    $rec = array_merge($rec, ['date' => $p0['date'] ?? '', 'start' => $p0['start'] ?? '', 'length' => $p0['length'] ?? '']);
+    if (is_array($p0['groups'] ?? null)) $rec['groups'] = $p0['groups'];
+  }
   return with_lock(function () use ($me, $rec, $recId, $origId) { return ot_save_sub_one($me, $rec, $recId, $origId); });
 }
 
@@ -358,7 +363,8 @@ function ot_save_sub_one(array $me, array $rec, $recId, $origId): array {
     // คาบเรียนรวม (หลายกลุ่ม วิชา ห้อง เวลาเดียวกัน) บันทึกครบทุกกลุ่มในครั้งเดียว
     // รายการเดิมของชุดนี้ (ตอนแก้ไข) หรือที่เคยลงไว้กลุ่มเดียว นำมาแก้ร่วมกันแทนการสร้างซ้ำ
     $rows = readTable('OtSubs');
-    [$joint, $bySession, $oldBatch, $skip] = ot_sub_plan($rows, $recId, $s, str($origId), $type, $od, str($teacherId), $start, $length, $date);
+    [$joint, $bySession, $oldBatch, $skip] = ot_sub_plan($rows, $recId, $s, str($origId), $type, $od, str($teacherId), $start, $length, $date, ot_rec_groups($rec, $type));
+    $s = $joint[0]; // สอนชดเชยแยกกลุ่ม: คาบตัวแทนเป็นกลุ่มแรกที่เลือก
     foreach ($joint as $js) {
       $clash = ot_sub_conflict($skip, $js, $od, $type, $start, $length, $date, $teacherId);
       if ($clash !== '') throw new Exception($clash);
@@ -478,10 +484,27 @@ function ot_joint_sessions(array $s, string $tid): array {
  * วางแผนบันทึกคาบเรียนรวม: [คาบทุกกลุ่ม, session_id => แถวเดิมที่จะเขียนทับ, แถวชุดเดิม (ตอนแก้ไข), id ที่ไม่นับเป็นรายการซ้ำ]
  * แถวเดิมมาจากชุดของรายการที่กำลังแก้ หรือรายการที่เคยลงไว้กลุ่มเดียว (ประเภท ครูเดิม วันที่คาบเดิมเดียวกัน) จึงไม่สร้างซ้ำ
  */
-function ot_sub_plan(array $rows, $recId, array $s, string $origId, string $type, string $od, string $teacherId, $start, $length, string $date = ''): array {
+function ot_sub_plan(array $rows, $recId, array $s, string $origId, string $type, string $od, string $teacherId, $start, $length, string $date = '', ?array $groups = null): array {
   $joint = ot_joint_sessions($s, $origId);
   $i = js_true($recId) ? find_row($rows, $recId) : null;
   $oldBatch = $i !== null ? ot_sub_batch($rows, $i) : [];
+  if ($type === 'makeup' && $groups !== null) {
+    // สอนชดเชยแยกกลุ่ม: บันทึกเฉพาะกลุ่มที่เลือกของคาบเรียนรวม (กลุ่มอื่นลงวันเวลาอื่นได้)
+    $joint = array_values(array_filter($joint, fn($x) => in_array((string)$x['group_id'], $groups, true)));
+    if (!$joint) throw new Exception('เลือกกลุ่มเรียนที่จะสอนชดเชยอย่างน้อย 1 กลุ่ม');
+  } elseif ($type === 'makeup' && $i !== null) {
+    // แก้ไขรายการที่แยกกลุ่มไว้: กลุ่มที่ลงสอนชดเชยไว้แล้วในรายการอื่น (คนละวันเวลา) ไม่ดึงมาแก้ร่วม
+    $mine = array_map(fn($k) => (string)$rows[$k]['session_id'], $oldBatch);
+    $joint = array_values(array_filter($joint, function ($x) use ($rows, $oldBatch, $mine, $origId, $od) {
+      if (in_array((string)$x['id'], $mine, true)) return true;
+      foreach ($rows as $k => $r) {
+        if (in_array($k, $oldBatch, true) || in_array((string)$r['status'], ['cancelled', 'deleted'], true) || $r['type'] !== 'makeup') continue;
+        if ((string)$r['session_id'] === (string)$x['id'] && (string)$r['original_teacher_id'] === $origId && substr((string)($r['original_date'] ?: $r['date']), 0, 10) === $od) return false;
+      }
+      return true;
+    }));
+    if (!$joint) $joint = [$s];
+  }
   $bySession = [];
   foreach ($oldBatch as $k) $bySession[(string)$rows[$k]['session_id']] = $k;
   // แก้ไขแล้วเปลี่ยนไปคาบอื่น: ใช้แถวที่กำลังแก้กับคาบใหม่ (ถ้ายังเป็นคาบเรียนรวมชุดเดิม แต่ละแถวคงอยู่กับกลุ่มของตน)
@@ -501,6 +524,12 @@ function ot_sub_plan(array $rows, $recId, array $s, string $origId, string $type
   }
   $skip = array_values(array_unique(array_map(fn($k) => (string)$rows[$k]['id'], array_merge(array_values($bySession), $oldBatch))));
   return [$joint, $bySession, $oldBatch, $skip];
+}
+
+/** กลุ่มเรียนที่เลือกสอนชดเชย (แยกกลุ่มของคาบเรียนรวม) null = ทุกกลุ่มตามเดิม */
+function ot_rec_groups(array $rec, string $type): ?array {
+  if ($type !== 'makeup' || !is_array($rec['groups'] ?? null)) return null;
+  return array_values(array_filter(array_map('strval', $rec['groups']), 'js_true'));
 }
 
 /** แถวสอนแทน/สอนชดเชยชุดเดียวกันของคาบเรียนรวม (รวมแถว $i เอง): ครู วันที่ เวลาเดียวกัน คนละกลุ่มของคาบเรียนรวม */
@@ -550,7 +579,10 @@ function api_otCheckSub($token = '', $rec = []) {
   // รายการชุดเดียวกัน (กำลังแก้ หรือคาบเรียนรวมกลุ่มอื่นที่จะบันทึกร่วม) ไม่นับว่ามีคนลงแล้ว
   $joint = []; $skip = array_filter([str($rec['id'] ?? '')]);
   $mkDate = $type === 'makeup' && js_true($rec['start'] ?? '') ? substr(str($rec['date'] ?? ''), 0, 10) : '';
-  if ($s && $od !== '') [$joint, , , $skip] = ot_sub_plan($rows, $rec['id'] ?? '', $s, str($rec['original_teacher_id'] ?? ''), $type, $od, $teacherId, $start, $length, $mkDate);
+  $groups = ot_rec_groups($rec, $type);
+  try {
+    if ($s && $od !== '') [$joint, , , $skip] = ot_sub_plan($rows, $rec['id'] ?? '', $s, str($rec['original_teacher_id'] ?? ''), $type, $od, $teacherId, $start, $length, $mkDate, $groups);
+  } catch (Exception $e) { return ['msg' => $e->getMessage(), 'taken' => []]; }
   $taken = [];
   if ($od !== '') {
     $t = idx_table('Teachers');
@@ -565,17 +597,23 @@ function api_otCheckSub($token = '', $rec = []) {
     // สอนชดเชยแบ่งคาบ: ตรวจทีละช่วงตามเกณฑ์เดิม และตรวจระหว่างช่วงด้วยกันเอง (รวมไม่เกินคาบเดิม ไม่ทับกัน)
     $parts = $type === 'makeup' && !js_true($rec['id'] ?? '') && is_array($rec['parts'] ?? null) && count($rec['parts']) > 1 ? array_values((array)$rec['parts']) : null;
     if ($parts) {
-      $sum = 0; $seen = [];
+      // แยกกลุ่ม: รวมคาบนับแยกรายกลุ่ม (ช่วงที่ไม่ระบุกลุ่ม = ทุกกลุ่มของคาบเรียนรวม)
+      $all = array_map(fn($x) => (string)$x['group_id'], ot_joint_sessions($s, str($rec['original_teacher_id'] ?? '')));
+      $sum = array_fill_keys($all, 0); $seen = [];
       foreach ($parts as $i => $p) {
         $p = (array)$p; $pd = substr(str($p['date'] ?? ''), 0, 10); $ps = num($p['start'] ?? 0); $pl = num($p['length'] ?? 0);
-        $sum += $pl;
+        $pg = ot_rec_groups($p, $type);
+        foreach ($pg ?? $all as $g) if (isset($sum[$g])) $sum[$g] += $pl;
+        if ($pg !== null && !$pg) { $msg = 'ช่วงที่ ' . ($i + 1) . ': เลือกกลุ่มเรียนที่จะสอนชดเชยอย่างน้อย 1 กลุ่ม'; break; }
         if ($pd === '' || !$ps || $pl < 1) continue;
         foreach ($seen as $j => $q) if ($q[0] === $pd && ot_overlap($ps, $pl, $q[1], $q[2])) { $msg = 'ช่วงที่ ' . ($i + 1) . ' ทับกับช่วงที่ ' . ($j + 1) . ' — กรุณาเปลี่ยนวันหรือคาบ'; break 2; }
         $seen[$i] = [$pd, $ps, $pl];
-        $m = ot_check_one($rows, $rec, $s, $od, $type, $teacherId, $ps, $pl, $pd);
+        $m = ot_check_one($rows, $rec, $s, $od, $type, $teacherId, $ps, $pl, $pd, false, $pg);
         if ($m !== '') { $msg = 'ช่วงที่ ' . ($i + 1) . ': ' . $m; break; }
       }
-      if ($msg === '' && $sum > num($s['length'])) $msg = 'รวมคาบที่แบ่งสอนชดเชย ' . $sum . ' คาบ เกินคาบเดิม ' . num($s['length']) . ' คาบ';
+      if ($msg === '') foreach ($sum as $g => $n) if ($n > num($s['length'])) {
+        $msg = 'รวมคาบที่แบ่งสอนชดเชย' . (count($sum) > 1 ? 'ของกลุ่ม ' . sched_glabel(['group_id' => $g], sched_ctx_now()) : '') . ' ' . $n . ' คาบ เกินคาบเดิม ' . num($s['length']) . ' คาบ'; break;
+      }
     } else {
       $date = $type === 'makeup' ? substr(str($rec['date'] ?? ''), 0, 10) : $od;
       if ($type === 'makeup' && !js_true($rec['start'] ?? '')) $date = ''; // ยังไม่เลือกเวลาชดเชย ตรวจเฉพาะคาบเดิม
@@ -583,15 +621,16 @@ function api_otCheckSub($token = '', $rec = []) {
         $msg = ot_sub_conflict($skip, $js, $od, $type, $start, $length, $date, $teacherId);
         if ($msg !== '') break;
       }
-      if ($msg === '' && $type === 'makeup' && $date !== '') $msg = ot_check_one($rows, $rec, $s, $od, $type, $teacherId, $start, $length, $date, true);
+      if ($msg === '' && $type === 'makeup' && $date !== '') $msg = ot_check_one($rows, $rec, $s, $od, $type, $teacherId, $start, $length, $date, true, $groups);
     }
   }
   return ['msg' => $msg, 'taken' => $taken];
 }
 
 /** ตรวจสอนชดเชย 1 ช่วงล่วงหน้า: ซ้ำกับรายการอื่น (เกณฑ์เดิม) และครู/นักเรียนว่างตรงกัน ($busyOnly = ตรวจเฉพาะว่างตรงกัน) */
-function ot_check_one(array $rows, array $rec, array $s, string $od, string $type, string $teacherId, int $start, int $length, string $date, bool $busyOnly = false): string {
-  [$joint, , , $skip] = ot_sub_plan($rows, $rec['id'] ?? '', $s, str($rec['original_teacher_id'] ?? ''), $type, $od, $teacherId, $start, $length, $date);
+function ot_check_one(array $rows, array $rec, array $s, string $od, string $type, string $teacherId, int $start, int $length, string $date, bool $busyOnly = false, ?array $groups = null): string {
+  try { [$joint, , , $skip] = ot_sub_plan($rows, $rec['id'] ?? '', $s, str($rec['original_teacher_id'] ?? ''), $type, $od, $teacherId, $start, $length, $date, $groups); }
+  catch (Exception $e) { return $e->getMessage(); }
   if (!$busyOnly) foreach ($joint as $js) {
     $m = ot_sub_conflict($skip, $js, $od, $type, $start, $length, $date, $teacherId);
     if ($m !== '') return $m;

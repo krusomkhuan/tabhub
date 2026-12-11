@@ -159,7 +159,7 @@ var Ot = (function () {
   function mergeJoint(items) {
     var out = [], at = {};
     items.forEach(function (it) {
-      var k = [it.date, it.period, it.course_id, it.room_id, it.level, it.blocked, it.absent, it.no_claim || '', it.made_up || '', it.pending || ''].join('|');
+      var k = [it.date, it.period, it.course_id, it.room_id, it.level, it.blocked, it.absent, it.no_claim || '', it.made_up ? '1' : '', it.pending || ''].join('|');
       var m = at[k] !== undefined ? out[at[k]] : null;
       if (m && m.group_ids.indexOf(it.group_id) < 0) {
         m.group_ids.push(it.group_id); m.keys.push(it.key); m.session_ids.push(it.session_id); m.students += it.students;
@@ -200,7 +200,11 @@ var Ot = (function () {
           it.absent = it.absent || (r.type === 'makeup' ? 'สอนชดเชยวันอื่น' : 'มีผู้สอนแทน');
         }
       });
-      if (madeUp && !other) { it.absent = ''; it.made_up = String(madeUp.date).slice(0, 10); }
+      if (madeUp && !other) {
+        // คาบเรียนรวมที่แยกกลุ่มไปสอนชดเชย: นับคาบเดิมเมื่อรายงานผลครบทุกกลุ่มแล้ว (ต้องตรงกับ ot.php)
+        if (jointMakeupWaiting(D, s, tid, date)) it.absent = 'รอรายงานผลสอนชดเชยครบทุกกลุ่มของคาบเรียนรวม';
+        else { it.absent = ''; it.made_up = String(madeUp.date).slice(0, 10); }
+      }
     } else if (sub.type === 'sub' && ownSessionAt(D.sessions, tid, day, p, String(s.id))) {
       // ระเบียบข้อ 8: ครูผู้สอนแทนเบิกได้เฉพาะคาบที่ตารางสอนของตนเองว่าง (ต้องตรงกับ ot.php)
       it.absent = 'ดูแลแทนขณะมีคาบสอนของตนเอง — เบิกไม่ได้';
@@ -211,6 +215,20 @@ var Ot = (function () {
       it.pending = 'รอแนบรายงานผลการสอนชดเชย';
     }
     return it;
+  }
+
+  /** คาบเรียนรวม: กลุ่มอื่นของคาบเดียวกันยังมีสอนแทน/สอนชดเชยที่ยังไม่รายงานผล (ต้องตรงกับ ot_joint_makeup_waiting) */
+  function jointMakeupWaiting(D, s, tid, date) {
+    return (D.sessions || []).some(function (x) {
+      if (String(x.id) === String(s.id) || String(x.group_id) === String(s.group_id) || String(x.semester_id || '') !== String(s.semester_id || '')
+        || n(x.day) !== n(s.day) || n(x.start) !== n(s.start) || n(x.length) !== n(s.length)
+        || String(x.course_id) !== String(s.course_id) || String(x.room_id || '') !== String(s.room_id || '')
+        || String(x.teacher_ids).split(',').indexOf(tid) < 0) return false;
+      return (D.subs || []).some(function (r) {
+        return String(r.original_teacher_id) === tid && String(r.session_id) === String(x.id) && String(r.original_date || r.date).slice(0, 10) === date
+          && String(r.status) !== 'cancelled' && String(r.status) !== 'deleted' && !makeupReported(r, tid);
+      });
+    });
   }
 
   function makeupReported(r, tid) {
