@@ -194,6 +194,17 @@ function claimPrintHtml(d, sch, evaluated) {
   var draftBox = draft ? '<div class="receipt-draft">ฉบับร่าง — ยังไม่ได้ยืนยันล็อกการเบิก ตัวเลขอาจเปลี่ยนได้' + (errors ? ' · มีรายการที่ยังไม่ผ่านกติกา' : '') + '</div>' : '';
   var phRule = function (w, it) { return (OT.ph[w.index] || {})[it.course_id + '|' + it.group_id] ? Ot.perHeadRule(it, d.perHead, IDX.Courses[it.course_id]) : null; };
   var valid = function (it) { return !it.blocked && !it.absent; };
+  // รายละเอียดเบิกรายหัวแยกตามอัตรา เช่น (1 ชม. × 216 บาท + 1 ชม. × 234 บาท)
+  var phDetail = function (l, list) {
+    var count = {};
+    list.forEach(function (w) { w.items.forEach(function (it) {
+      if (it.level !== l || (OT.sel[w.index] || {})[it.key] !== 'C' || !valid(it) || it.no_claim) return;
+      var ph = phRule(w, it), k = ph && Number(ph.rate_per_head || 0);
+      if (ph) count[k] = (count[k] || 0) + 1;
+    }); });
+    var keys = Object.keys(count).sort(function (a, b) { return a - b; });
+    return keys.length ? ' (' + keys.map(function (k) { return count[k] + ' ชม. × ' + num(Number(k)) + ' บาท'; }).join(' + ') + ')' : '';
+  };
   var LEVEL_FULL = { vc: 'ประกาศนียบัตรวิชาชีพ (ปวช.)', vs: 'ประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)', bd: 'ปริญญาตรี' };
 
   // ---------- แบบสรุป (ทั้งรอบ) ----------
@@ -234,7 +245,7 @@ function claimPrintHtml(d, sch, evaluated) {
     '<tr><td></td><td colspan="5" class="text-end">รวมจำนวนเบิก</td><td class="otf-n">' + courseHours + '</td><td>ชั่วโมง</td></tr></table>' +
     '<table class="otf-list">' +
     '<tr><td>เบิกระดับ ' + LEVEL_FULL[l] + ' จำนวน</td><td class="otf-n">' + num(s.paid) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท =</td><td class="otf-n">' + money(s.paid * rate(l)) + '</td><td>บาท</td></tr>' +
-    (s.phHours ? '<tr><td>เบิกรายหัว จำนวน</td><td class="otf-n">' + s.phHours + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(s.phAmount) + '</td><td>บาท</td></tr>' : '') +
+    (s.phHours ? '<tr><td>เบิกรายหัว จำนวน</td><td class="otf-n">' + s.phHours + '</td><td colspan="3">ชั่วโมง' + phDetail(l, evaluated.map(function (x) { return x.week; })) + '</td><td class="otf-n">' + money(s.phAmount) + '</td><td>บาท</td></tr>' : '') +
     '<tr class="otf-bold"><td colspan="5">รวมเป็นเงิน (' + esc(Ot.bahtText(total)) + ')</td><td class="otf-n">' + money(total) + '</td><td>บาท</td></tr></table>' +
     (paidHours !== courseHours ? '<p class="otf-note">หมายเหตุ: ชั่วโมงที่จ่ายจริง ' + paidHours + ' ชั่วโมง (ตัดตามเพดาน/กติกาของแบบการเบิก)</p>' : '') +
     '<div class="otf-right">' + sign(t.name, '', 'ผู้ขอเบิก') + dateLine + '</div>' +
@@ -323,7 +334,7 @@ function claimPrintHtml(d, sch, evaluated) {
       '<div class="otf-right">' + sign(t.name, 'ตำแหน่ง ' + esc(t.position || '')) + '</div>' +
       '<p class="otf-ind">ข้าพเจ้า ขออนุมัติเบิก - จ่ายค่าสอนพิเศษและค่าตอบแทน</p>' +
       '<table class="otf-list"><tr><td>จำนวนชั่วโมงสอนที่ขอเบิก ' + LV[l] + '</td><td class="otf-n">' + num(wPaid) + '</td><td>ชั่วโมง อัตราชั่วโมงละ</td><td class="otf-n">' + num(rate(l)) + '</td><td>บาท รวมเป็นจำนวนเงินทั้งสิ้น</td><td class="otf-n">' + money(wPaid * rate(l)) + '</td><td>บาท</td></tr>' +
-      (lv.perhead ? '<tr><td>เบิกรายหัว</td><td class="otf-n">' + phH + '</td><td colspan="3">ชั่วโมง</td><td class="otf-n">' + money(lv.perhead) + '</td><td>บาท</td></tr>' : '') +
+      (lv.perhead ? '<tr><td>เบิกรายหัว</td><td class="otf-n">' + phH + '</td><td colspan="3">ชั่วโมง' + phDetail(l, [w]) + '</td><td class="otf-n">' + money(lv.perhead) + '</td><td>บาท</td></tr>' : '') +
       '<tr class="otf-bold"><td colspan="5">(' + esc(Ot.bahtText(lv.amount)) + ')</td><td class="otf-n">' + money(lv.amount) + '</td><td>บาท</td></tr></table>' +
       '<p class="otf-ind">ได้ตรวจสอบแล้วรับรองว่าข้อมูลถูกต้อง และเป็นความจริง</p>' +
       '<div class="otf-two">' + sign(head && head.name, esc(Grid.deptHeadTitle(dept))) + sign(st.signer_curriculum, 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + '</div>' +
