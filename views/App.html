@@ -187,7 +187,7 @@ function start() {
     renderShell(); Sig.load();
     if (b.backup_warning) setTimeout(function () { toast(b.backup_warning, 1); }, 600);
     if (hoursTeacher) { S.sel.hoursTeacher = hoursTeacher; return go('hours'); }
-    go(S.me.role === 'teacher' ? 'mine' : 'dashboard');
+    go('dashboard');
   }).catch(function () { if (!S.token) return; store('tt_token', null); S.token = null; renderLogin(); });
 }
 
@@ -213,7 +213,7 @@ function reloadData() {
 /* ===================== เมนู ===================== */
 var NAV = [
   { sec: 'หลัก' },
-  { id: 'dashboard', label: 'ภาพรวม', role: 'dept' },
+  { id: 'dashboard', label: 'ภาพรวม', role: 'teacher' },
   { id: 'mine', label: 'ตารางสอนของฉัน', role: 'teacher' },
   { id: 'signature', label: 'ลายเซ็นของฉัน', role: 'teacher' },
   { id: 'schedule', label: 'จัดตารางเรียน', role: 'dept' },

@@ -5,7 +5,7 @@
  * รูปแบบรายการ: รหัสเมนู (ตรงกับ NAV ในหน้าเว็บ) => [บทบาทเริ่มต้น, คำสั่ง API ของเมนูนั้น]
  */
 const MENU_ACCESS = [
-  'dashboard' => ['dept', []],
+  'dashboard' => ['teacher', []],
   'mine' => ['teacher', []],
   'signature' => ['teacher', ['signatureList', 'signatureSave', 'signatureDelete', 'signaturePrimary']],
   'schedule' => ['dept', ['placeSession', 'removeSession', 'toggleLock', 'runAutoSchedule', 'clearSchedule']],
