@@ -970,7 +970,7 @@
     var on = teachReportOpen();
     $j(el).html('<div class="card"><h3>รายงานการสอนออนไลน์</h3><div class="d-flex flex-wrap gap-2 align-items-center mb-2"><span>สถานะตอนนี้:</span>' +
       (on ? '<span class="badge text-bg-success fs-6">เปิดอยู่</span>' : '<span class="badge text-bg-danger fs-6">ปิดอยู่</span>') + '</div>' +
-      '<p class="small muted">' + (on ? 'ครูและแผนกเห็นเมนูรายงานการสอนออนไลน์ และบันทึก/ส่งรายงานได้ตามปกติ'
+      '<p class="small muted">' + (on ? 'ครูและแผนกเห็นเมนูรายงานการสอนออนไลน์ และบันทึก/ส่งรายงานได้เฉพาะคาบในช่วงที่ประกาศหยุดเรียนด้านล่าง'
         : 'ครูและแผนกไม่เห็นเมนูรายงานการสอนออนไลน์ และบันทึก ส่ง ลบ หรือแนบรูปรายงานไม่ได้ แอดมินและงานหลักสูตรยังทำได้ เมนูตรวจรายงานการสอนยังใช้ได้ตามปกติ') + '</p>' +
       '<div class="actions"><button class="btn ' + (on ? '' : 'pri') + '" id="trToggle">' + (on ? '⛔ ปิดรายงานการสอนออนไลน์' : '✅ เปิดรายงานการสอนออนไลน์') + '</button></div></div>');
     $j('#trToggle', el).on('click', function () {
@@ -978,6 +978,26 @@
       api('saveSettings', S.token, { teach_report_enabled: on ? 'false' : 'true' }).then(function (ns) {
         S.settings = ns; toast(on ? 'ปิดรายงานการสอนออนไลน์แล้ว' : 'เปิดรายงานการสอนออนไลน์แล้ว'); VIEWS['teach-switch'](el);
       });
+    });
+    // ช่วงประกาศหยุดเรียนให้สอนออนไลน์: ครูรายงานได้เฉพาะคาบในวันเหล่านี้ ไม่มีช่วงใดเลยครูจะไม่เห็นเมนู
+    var periods = onlinePeriods();
+    $j(el).append('<div class="card"><h3>ช่วงที่วิทยาลัยประกาศหยุดเรียนให้สอนออนไลน์</h3>' +
+      '<p class="small muted">ครูรายงานการสอนออนไลน์ได้เฉพาะคาบในวันที่อยู่ในช่วงเหล่านี้ ถ้ายังไม่มีช่วงใด ครูและแผนกจะไม่เห็นเมนูรายงานการสอนออนไลน์</p>' +
+      (periods.length ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ตั้งแต่</th><th>ถึง</th><th>ประกาศ / เหตุผล</th><th></th></tr></thead><tbody>' +
+        periods.map(function (p, i) { return '<tr><td class="text-nowrap">' + esc(thDate(p.from)) + '</td><td class="text-nowrap">' + esc(thDate(p.to)) + '</td><td>' + esc(p.note || '') + '</td><td class="text-end"><button class="btn sm" data-op-del="' + i + '">ลบ</button></td></tr>'; }).join('') +
+        '</tbody></table></div>' : '<p class="muted">ยังไม่มีช่วงประกาศ</p>') +
+      '<div class="d-flex flex-wrap gap-2 align-items-end"><label class="small">ตั้งแต่<input type="date" id="opF" class="form-control form-control-sm"></label><label class="small">ถึง<input type="date" id="opT" class="form-control form-control-sm"></label>' +
+      '<label class="small grow">ประกาศ / เหตุผล<input id="opN" class="form-control form-control-sm" placeholder="เช่น ประกาศวิทยาลัยฯ ที่ 12/2569 หยุดเรียนเนื่องจากน้ำท่วม"></label><button class="btn pri" id="opAdd">เพิ่มช่วง</button></div></div>');
+    function saveP(list, msg) { api('saveSettings', S.token, { teach_online_periods: JSON.stringify(list) }).then(function (ns) { S.settings = ns; toast(msg); VIEWS['teach-switch'](el); }); }
+    $j('#opAdd', el).on('click', function () {
+      var f = $j('#opF').val(), t = $j('#opT').val() || f;
+      if (!f) return toast('ระบุวันเริ่มต้น', 1);
+      saveP(periods.concat([{ from: f, to: t, note: $j('#opN').val().trim() }]), 'เพิ่มช่วงประกาศแล้ว');
+    });
+    $j('[data-op-del]', el).on('click', function () {
+      var i = Number($j(this).data('opDel')), p = periods[i];
+      if (!confirm('ลบช่วง ' + thDate(p.from) + ' – ' + thDate(p.to) + '? ครูจะรายงานคาบในช่วงนี้ไม่ได้อีก (รายงานที่ส่งแล้วยังอยู่)')) return;
+      saveP(periods.filter(function (x, n) { return n !== i; }), 'ลบช่วงประกาศแล้ว');
     });
   };
 
@@ -987,6 +1007,12 @@
     if (S.me.role === 'teacher') {
       TR.teacher = S.me.teacher_id;
       if (!TR.teacher) { el.innerHTML = '<div class="alert alert-warning">บัญชีนี้ยังไม่ได้ผูกกับรายชื่อครู กรุณาแจ้งผู้ดูแลระบบ</div>'; return; }
+    }
+    // เปิดครั้งแรก: ถ้าวันนี้ไม่ใช่วันประกาศหยุดเรียน ให้ไปสัปดาห์ของช่วงประกาศล่าสุดที่เริ่มแล้ว
+    if (!TR.init) {
+      TR.init = true;
+      var started = onlinePeriods().filter(function (p) { return p.from <= todayStr(); });
+      if (started.length && !started.some(function (p) { return TR.date >= p.from && TR.date <= p.to; })) TR.date = started[started.length - 1].to < todayStr() ? started[started.length - 1].to : todayStr();
     }
     var list = myTeachers();
     if (!TR.teacher && list.length) TR.teacher = sortBy(list, function (t) { return t.name; })[0].id;
@@ -1000,11 +1026,20 @@
       api('teachReportSlots', S.token, S.sem, TR.teacher, TR.date).then(function (d) { draw(d); });
     }
     function draw(d) {
+      // ครูรายงานได้เฉพาะคาบในวันประกาศหยุดเรียนให้สอนออนไลน์ แอดมิน/งานหลักสูตรเห็นทุกคาบเพื่อแก้ไขย้อนหลัง
+      var manager = academicRole(S.me.base_role || S.me.role);
+      d.slots = d.slots.filter(function (s) { return s.online || s.report || manager; });
+      var periodsHtml = (d.periods || []).map(function (p) { return '<button class="btn sm" data-op-go="' + esc(p.from) + '">' + esc(thDate(p.from) + (p.to !== p.from ? ' – ' + thDate(p.to) : '')) + '</button>' + (p.note ? ' <span class="small muted">' + esc(p.note) + '</span>' : ''); }).join('<br>');
       var rows = d.slots.filter(function (s) { return !s.replaced; });
       var done = rows.filter(function (s) { return s.report && (s.report.status === 'submitted' || s.report.status === 'approved'); }).length;
       $j('#trCount').text('ส่งแล้ว ' + done + ' จาก ' + rows.length + ' คาบ (' + thDate(d.from) + ' – ' + thDate(d.to) + ')');
-      if (!d.slots.length) { $j('#trOut').html('<div class="card muted">สัปดาห์นี้ไม่มีคาบสอนในภาคเรียนที่เลือก</div>'); return; }
-      var eligible = function (s) { return !s.replaced && s.date <= d.today && (!s.report || s.report.status !== 'approved' || can('curriculum')); };
+      if (!d.slots.length) {
+        $j('#trOut').html('<div class="card"><p class="muted">สัปดาห์นี้ไม่มีคาบที่ต้องรายงาน ครูรายงานการสอนออนไลน์เฉพาะวันที่วิทยาลัยประกาศหยุดเรียนให้สอนออนไลน์เท่านั้น</p>' +
+          (periodsHtml ? '<div class="small">ช่วงที่ประกาศ (กดเพื่อไปสัปดาห์นั้น):</div>' + periodsHtml : '<div class="small muted">ยังไม่มีช่วงประกาศ</div>') + '</div>');
+        $j('#trOut [data-op-go]').on('click', function () { TR.date = String($j(this).data('opGo')); $j('#trD').val(TR.date); load(); });
+        return;
+      }
+      var eligible = function (s) { return !s.replaced && (s.online || manager) && s.date <= d.today && (!s.report || s.report.status !== 'approved' || can('curriculum')); };
       var dates = rows.filter(eligible).map(function (s) { return s.date; }).filter(function (x, i, all) { return all.indexOf(x) === i; }).sort();
       var selection = '<div class="card no-print"><div class="actions"><label><input type="checkbox" id="trAll"> เลือกทั้งหมด</label>' + dates.map(function (date) { return '<label><input type="checkbox" data-tr-date="' + esc(date) + '"> ' + esc(dayLabel(date)) + '</label>'; }).join(' ') + '<button class="btn pri" id="trSelected" disabled>รายงานที่เลือก (0)</button></div><p class="small muted mb-0 mt-2">เลือกทั้งวันหรือเฉพาะคาบ แล้วกรอกข้อมูลและแนบรูปของแต่ละรายการตามลำดับ รายการที่ยังไม่บันทึกจะไม่ถูกส่ง</p></div>';
       $j('#trOut').html(selection + '<div class="card"><div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0"><thead><tr><th class="no-print">เลือก</th><th>วัน</th><th>คาบ</th><th>วิชา</th><th>กลุ่ม</th><th>หัวข้อที่สอน</th><th>สถานะ</th><th></th></tr></thead><tbody>' +
@@ -1014,7 +1049,7 @@
           var future = s.date > d.today;
           return '<tr><td class="no-print">' + (eligible(s) ? '<input type="checkbox" data-tr-slot="' + n + '" aria-label="เลือก ' + esc(dayLabel(s.date) + ' ' + periodLabel(s.start, s.length)) + '">' : '') + '</td><td class="text-nowrap">' + esc(dayLabel(s.date)) + '</td><td class="text-nowrap">' + periodLabel(s.start, s.length) + (KIND[s.kind] ? ' <span class="badge text-bg-info">' + KIND[s.kind] + '</span>' : '') + '</td><td>' + courseLabel(s.course_id) + '</td><td>' + esc(groupNames(s.group_ids)) + '</td><td class="small">' + esc(r ? firstLine(r.topic) : '') +
             (r && r.status === 'returned' && r.review_note ? '<div class="text-danger">เหตุผล: ' + esc(r.review_note) + '</div>' : '') + '</td><td>' + (r ? badge(r.status) : (future ? '<span class="small muted">ยังไม่ถึงวัน</span>' : badge(''))) + '</td><td class="text-end">' +
-            (future ? '' : '<button class="btn sm pri" data-n="' + n + '">' + (r ? (r.status === 'approved' ? 'ดู' : 'แก้ไข') : 'รายงาน') + '</button>' + (r ? ' <button class="btn sm" data-doc="' + n + '">เอกสาร</button>' : '')) + '</td></tr>';
+            (future ? '' : !(s.online || manager) ? (r ? '<button class="btn sm" data-doc="' + n + '">เอกสาร</button>' : '') : '<button class="btn sm pri" data-n="' + n + '">' + (r ? (r.status === 'approved' ? 'ดู' : 'แก้ไข') : 'รายงาน') + '</button>' + (r ? ' <button class="btn sm" data-doc="' + n + '">เอกสาร</button>' : '')) + '</td></tr>';
         }).join('') + '</tbody></table></div></div>');
       function updateSelection() {
         var boxes = $j('#trOut [data-tr-slot]'), checked = boxes.filter(':checked').length;

@@ -616,6 +616,11 @@ function api_saveSettings($token = '', $obj = []) {
     if ($url !== '') $url = rtrim($url, '/') . '/';
     $obj['site_url'] = $url;
   }
+  // ช่วงประกาศหยุดเรียนให้สอนออนไลน์: เก็บเป็น JSON ที่ตรวจรูปแบบวันที่แล้ว
+  if (array_key_exists('teach_online_periods', $obj)) {
+    $raw = $obj['teach_online_periods'];
+    $obj['teach_online_periods'] = json_encode(teach_online_periods(is_array($raw) ? $raw : (array)json_decode(str($raw), true)), JSON_UNESCAPED_UNICODE);
+  }
   return with_lock(function () use ($me, $obj) {
     foreach ($obj as $k => $v) saveSetting((string)$k, $v);
     log_action($me, 'saveSettings', implode(',', array_keys($obj)));

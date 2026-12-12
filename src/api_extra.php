@@ -15,6 +15,23 @@ function clean_text($v, int $max = 5000): string { return mb_substr(trim(str($v 
 
 /** แอดมินปิดรายงานการสอนออนไลน์ได้ที่ตั้งค่า (teach_report_enabled) ระหว่างปิด ครู/แผนกบันทึก ส่ง ลบ หรือแก้รูปไม่ได้ ยกเว้นแอดมินและงานหลักสูตร */
 function teach_report_open(): bool { return (readSettings()['teach_report_enabled'] ?? 'true') !== 'false'; }
+/** ช่วงที่วิทยาลัยประกาศหยุดเรียนให้สอนออนไลน์ แอดมินกำหนดที่ teach_online_periods = [{from, to, note}] ครูรายงานได้เฉพาะคาบในวันเหล่านี้ */
+function teach_online_periods(?array $raw = null): array {
+  $a = json_decode($raw === null ? (readSettings()['teach_online_periods'] ?? '') : json_encode($raw), true);
+  $out = [];
+  foreach (is_array($a) ? $a : [] as $p) {
+    if (!is_array($p) || !valid_date($p['from'] ?? '') || !valid_date($p['to'] ?? '')) continue;
+    $f = substr($p['from'], 0, 10); $t = substr($p['to'], 0, 10);
+    if ($t < $f) [$f, $t] = [$t, $f];
+    $out[] = ['from' => $f, 'to' => $t, 'note' => clean_text($p['note'] ?? '', 300)];
+  }
+  usort($out, fn($x, $y) => strcmp($x['from'], $y['from']));
+  return $out;
+}
+function teach_online_day(string $date, ?array $periods = null): bool {
+  foreach ($periods ?? teach_online_periods() as $p) if ($date >= $p['from'] && $date <= $p['to']) return true;
+  return false;
+}
 function assert_teach_report_open(array $me): void {
   if (!teach_report_open() && !is_academic_manager($me)) throw new Exception('ผู้ดูแลระบบปิดรายงานการสอนออนไลน์ชั่วคราว');
 }
@@ -99,11 +116,13 @@ function api_teachReportSlots($token = '', $semesterId = '', $teacherId = '', $a
   $mon = $d->modify('-' . ot_dow($d) . ' day');
   $from = ot_ymd($mon); $to = ot_ymd($mon->modify('+6 day'));
   $idx = teach_report_index($semesterId, (string)$t['id']);
-  $slots = array_map(function ($s) use ($idx) {
+  $periods = teach_online_periods();
+  $slots = array_map(function ($s) use ($idx, $periods) {
     $s['report'] = $idx[$s['date'] . '|' . $s['session_id'] . '|' . $s['start']] ?? null;
+    $s['online'] = teach_online_day($s['date'], $periods);
     return $s;
   }, teacher_slots($semesterId, (string)$t['id'], $from, $to));
-  return ['from' => $from, 'to' => $to, 'today' => date('Y-m-d'), 'slots' => $slots];
+  return ['from' => $from, 'to' => $to, 'today' => date('Y-m-d'), 'slots' => $slots, 'periods' => $periods];
 }
 
 /** rec: {semester_id, teacher_id, session_id, date, start, topic, activity, media, evaluation, assignment, attendance:[{group_id,total,present,absent,numbers}], memo_no, memo_date, memo_reason, problems, attachment_link} */
@@ -116,6 +135,7 @@ function api_teachReportSave($token = '', $rec = [], $submit = false) {
   $date = $rec['date'] ?? '';
   if (!valid_date($date)) throw new Exception('ระบุวันที่ไม่ถูกต้อง');
   if ($date > date('Y-m-d')) throw new Exception('รายงานล่วงหน้าไม่ได้ ต้องรายงานหลังวันสอน');
+  if (!teach_online_day($date) && !is_academic_manager($me)) throw new Exception('วันนี้ไม่อยู่ในช่วงที่วิทยาลัยประกาศหยุดเรียนให้สอนออนไลน์ จึงรายงานไม่ได้');
   $topic = clean_text($rec['topic'] ?? '', 500);
   if (js_true($submit) && $topic === '') throw new Exception('กรุณาระบุหัวข้อที่สอน');
   $link = clean_link($rec['attachment_link'] ?? '');
