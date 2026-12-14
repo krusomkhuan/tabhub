@@ -87,12 +87,17 @@ function ot_personal_cap(array $teacher, array $settings, ?string $atDate = null
   return ['cap' => $cap, 'note' => implode(' · ', $note)];
 }
 
-/** วันในรอบการเบิก แบ่งเป็นสัปดาห์ (จันทร์–อาทิตย์) */
+/** วันในรอบการเบิก (จันทร์–อาทิตย์): index ใช้กับข้อมูลเดิม, number ใช้แสดงสัปดาห์ของภาคเรียน */
 function ot_weeks_of(array $round): array {
   $a = ot_parse((string)$round['start_date']); $b = ot_parse((string)$round['end_date']);
+  $start = !empty($round['week_start_date']) ? min((string)$round['week_start_date'], (string)$round['start_date']) : (string)$round['start_date'];
+  $anchor = ot_parse($start); $anchor = $anchor->modify('-' . ot_dow($anchor) . ' days');
   $weeks = []; $cur = -1;
   for ($d = $a; $d <= $b; $d = $d->modify('+1 day')) {
-    if ($cur < 0 || ot_dow($d) === 0) { $weeks[] = ['index' => count($weeks) + 1, 'dates' => []]; $cur = count($weeks) - 1; }
+    if ($cur < 0 || ot_dow($d) === 0) {
+      $weeks[] = ['index' => count($weeks) + 1, 'number' => (int)floor((int)$anchor->diff($d)->format('%r%a') / 7) + 1, 'dates' => []];
+      $cur = count($weeks) - 1;
+    }
     $weeks[$cur]['dates'][] = ot_ymd($d);
   }
   return $weeks;

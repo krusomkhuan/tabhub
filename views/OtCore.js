@@ -88,11 +88,14 @@ var Ot = (function () {
     return { cap: cap, note: note.join(' · ') };
   }
 
-  /** วันในรอบการเบิก แบ่งเป็นสัปดาห์ (จันทร์–อาทิตย์) */
+  /** วันในรอบการเบิก (จันทร์–อาทิตย์): index ใช้กับข้อมูลเดิม, number ใช้แสดงสัปดาห์ของภาคเรียน */
   function weeksOf(round) {
     var a = parse(round.start_date), b = parse(round.end_date), weeks = [], cur = null;
+    var start = round.week_start_date && round.week_start_date < round.start_date ? round.week_start_date : round.start_date;
+    var anchor = parse(start); anchor.setDate(anchor.getDate() - dow(anchor));
+    var dayNo = function (d) { return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000; };
     for (var d = new Date(a); d <= b; d.setDate(d.getDate() + 1)) {
-      if (!cur || dow(d) === 0) { cur = { index: weeks.length + 1, dates: [] }; weeks.push(cur); }
+      if (!cur || dow(d) === 0) { cur = { index: weeks.length + 1, number: Math.floor((dayNo(d) - dayNo(anchor)) / 7) + 1, dates: [] }; weeks.push(cur); }
       cur.dates.push(ymd(d));
     }
     return weeks;

@@ -156,6 +156,9 @@ function weekEval(w) {
   return Ot.evalWeek(w.items, OT.sel[w.index] || {}, OT.ph[w.index] || {}, sch, OT.data.cap, { subQuota: w.subQuota, perHead: OT.data.perHead, courses: IDX.Courses, refAmount: OT.data.refAmount });
 }
 
+// เลขสัปดาห์ที่แสดงแยกจาก index ของข้อมูลที่บันทึกไว้ในแต่ละรอบ
+function otWeekNumber(w) { return w.number || w.index; }
+
 function otSignatureName(name) {
   var text = String(name || '').trim(), match = text.match(/^ว่าที่[ \t]*(ร้อยตรี|ร้อยโท|ร้อยเอก)[ \t]*/);
   return { prefix: match ? 'ว่าที่' + match[1] : '', name: match ? text.slice(match[0].length).trim() : text };
@@ -318,13 +321,13 @@ function claimPrintHtml(d, sch, evaluated) {
     // ความสูงตารางโดยประมาณ: แถวที่มีหลายกลุ่มสูงตามจำนวนกลุ่ม
     var tall = rows.reduce(function (a, row) { return a + Math.max(1, row.groups.length); }, 0);
     var wPaid = Number(r.paid[l]) || 0, phH = (r.byLevel[l] || {}).perhead || 0;
-    return '<div class="otf-page otf-week' + (rows.length > 14 || tall > 18 ? ' otf-long otf-xlong' : rows.length > 9 || tall > 12 ? ' otf-long' : '') + '" data-sheet="สัปดาห์ที่ ' + w.index + ' ' + esc(LV[l]) + '">' + draftBox +
+    return '<div class="otf-page otf-week' + (rows.length > 14 || tall > 18 ? ' otf-long otf-xlong' : rows.length > 9 || tall > 12 ? ' otf-long' : '') + '" data-sheet="สัปดาห์ที่ ' + otWeekNumber(w) + ' ' + esc(LV[l]) + '">' + draftBox +
       '<h2>ใบเบิกเงินค่าสอนพิเศษและค่าตอบแทน (หมวดค่าสอน)</h2><h2>ระดับ' + LEVEL_FULL[l] + ' ประจำภาคเรียนที่ ' + esc(semText) + '</h2>' +
-      '<div class="otf-row"><span>คำขอเบิก</span><span>สัปดาห์ที่ <b>' + w.index + '</b></span></div>' +
+      '<div class="otf-row"><span>คำขอเบิก</span><span>สัปดาห์ที่ <b>' + otWeekNumber(w) + '</b></span></div>' +
       '<p class="otf-ind">ข้าพเจ้า ' + esc(t.name) + ' ตำแหน่ง ' + esc(t.position || '') + ' ทำหน้าที่ ครูผู้สอนแผนกวิชา' + esc(dept) + ' สังกัด' + esc(college) +
       ' ขอยื่นคำร้องขอเบิก-จ่ายค่าสอนพิเศษและค่าตอบแทน (หมวดค่าสอนพิเศษรายคาบ / ชั่วโมง) ยื่นต่อ ผู้อำนวยการ' + esc(college) + ' ดังรายละเอียดต่อไปนี้</p>' +
       '<p>สอนระดับ &nbsp;(' + mark('vc') + ') ประกาศนียบัตรวิชาชีพ (ปวช.) &nbsp;&nbsp;(' + mark('vs') + ') ประกาศนียบัตรวิชาชีพชั้นสูง (ปวส.)</p>' +
-      '<p>สัปดาห์ที่ ' + w.index + ' &nbsp;ระหว่างวันที่ ' + longDate(w.dates[0]) + ' ถึงวันที่ ' + longDate(w.dates[w.dates.length - 1]) + '</p>' +
+      '<p>สัปดาห์ที่ ' + otWeekNumber(w) + ' &nbsp;ระหว่างวันที่ ' + longDate(w.dates[0]) + ' ถึงวันที่ ' + longDate(w.dates[w.dates.length - 1]) + '</p>' +
       '<table class="otf-table"><colgroup><col style="width:10%"><col style="width:18%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:6%"><col style="width:7%"><col style="width:8%"></colgroup>' +
       '<thead><tr><th rowspan="2">วัน</th><th rowspan="2">ชื่อรายวิชา</th><th rowspan="2">รหัสวิชา</th><th>สาขาวิชา</th><th rowspan="2">เวลา</th><th>จำนวน</th><th colspan="2">จำนวนคาบสอน</th><th>จำนวน</th><th>จำนวน</th><th>รวม</th><th rowspan="2">หมายเหตุ</th></tr>' +
       '<tr><th>ระดับชั้นปี</th><th>นร./นศ.</th><th>ปวช.</th><th>ปวส.</th><th>คาบ</th><th>เงิน</th><th>เงิน</th></tr></thead><tbody>' +
@@ -429,9 +432,9 @@ function weekHtml(w, r, canEdit) {
     .map(function (g) { return groupCode(g.id); }).sort(function (a, b) { return a.localeCompare(b, 'th', { numeric: true }); });
   var byCell = {};
   w.items.forEach(function (it) { (byCell[it.date + '|' + it.period] = byCell[it.date + '|' + it.period] || []).push(it); });
-  var h = '<div class="card page"><div class="row" style="margin-bottom:6px"><h3 class="grow" style="margin:0">สัปดาห์ที่ ' + w.index + ' <span class="small muted">' + thDate(w.dates[0]) + ' – ' + thDate(w.dates[w.dates.length - 1]) + '</span></h3>';
+  var h = '<div class="card page"><div class="row" style="margin-bottom:6px"><h3 class="grow" style="margin:0">สัปดาห์ที่ ' + otWeekNumber(w) + ' <span class="small muted">' + thDate(w.dates[0]) + ' – ' + thDate(w.dates[w.dates.length - 1]) + '</span></h3>';
   if (canEdit) h += '<button class="btn sm" data-wauto="' + w.index + '">อัตโนมัติ</button>' +
-    (w.index > 1 ? '<button class="btn sm" data-wcopy="' + w.index + '">ใช้ตามสัปดาห์ที่ ' + (w.index - 1) + '</button>' : '') +
+    (w.index > 1 ? '<button class="btn sm" data-wcopy="' + w.index + '">ใช้ตามสัปดาห์ที่ ' + otWeekNumber(OT.data.weeks[w.index - 2]) + '</button>' : '') +
     '<button class="btn sm" data-wall="' + w.index + '">คัดลอกไปทุกสัปดาห์ที่เหลือ</button><button class="btn sm" data-wclr="' + w.index + '">ล้าง</button>';
   h += '</div><div class="tt-wrap"><table class="tt ot-claim-grid"><thead><tr><th style="width:110px">วันที่</th>';
   for (var p = 1; p <= n; p++) h += '<th>' + Grid.periodNo(S.settings, p) + '</th>';

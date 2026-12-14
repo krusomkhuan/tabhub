@@ -95,6 +95,18 @@ function ot_ref_amount(array $teacher, array $C, $cap) {
   return 0;
 }
 
+/** ใช้ฐานสัปดาห์เดียวกับงบหน้า: วันเปิดภาคเรียน หรือรอบแรกถ้ายังไม่ตั้งวันเปิด */
+function ot_round_week_start(array $round): string {
+  $sem = idx_table('Semesters')[(string)$round['semester_id']] ?? [];
+  $start = substr((string)($sem['start_date'] ?? ''), 0, 10);
+  if ($start !== '') return $start;
+  $start = (string)$round['start_date'];
+  foreach (readTable('OtRounds') as $r) {
+    if ((string)$r['semester_id'] === (string)$round['semester_id'] && $r['start_date'] !== '') $start = min($start, (string)$r['start_date']);
+  }
+  return $start;
+}
+
 /** ข้อมูลทั้งหมดสำหรับหน้าเลือกชั่วโมงเบิกของครู 1 คน */
 function ot_teacher_data(array $me, $roundId, $teacherId): array {
   if ($me['role'] === 'teacher' && (string)$me['teacher_id'] !== str($teacherId)) throw new Exception('ดูได้เฉพาะใบเบิกของตัวเอง');
@@ -104,6 +116,7 @@ function ot_teacher_data(array $me, $roundId, $teacherId): array {
   $round = idx_table('OtRounds')[str($roundId)] ?? null;
   if (!$round) throw new Exception('ไม่พบรอบการเบิก');
   if (!$t) throw new Exception('ไม่พบครู');
+  $round['week_start_date'] = ot_round_week_start($round);
   $C = ot_ctx($round);
   $weeks = ot_hours_for(['settings' => $C['settings'], 'teacher' => $t, 'round' => $round, 'sessions' => $C['sessions'], 'groups' => $C['groups'], 'courses' => $C['courses'], 'absences' => $C['absences'], 'blocked' => $C['blocked'], 'subs' => $C['subs']]);
   foreach ($weeks as &$w) $w['subQuota'] = ot_sub_quota($round, $C, $w['index'], $w['dates']);
@@ -142,7 +155,7 @@ function ot_evaluate(array $data, $schemeId, array $weeksSel): array {
     $out['weeks'][$w['index']] = ['claimHours' => $r['claimHours'], 'amount' => $r['amount'], 'paid' => $r['paid'], 'levels' => $r['levels'], 'errors' => $r['errors'], 'warnings' => $r['warnings']];
     $out['hours'] += $r['claimHours']; $out['amount'] += $r['amount']; $out['perHeadAmount'] += $r['perHeadAmount'];
     foreach (OT_LEVELS as $l) $out['byLevel'][$l] += $r['paid'][$l] ?? 0;
-    foreach ($r['errors'] as $e) $out['errors'][] = 'สัปดาห์ที่ ' . $w['index'] . ': ' . $e;
+    foreach ($r['errors'] as $e) $out['errors'][] = 'สัปดาห์ที่ ' . ($w['number'] ?? $w['index']) . ': ' . $e;
   }
   return $out;
 }
