@@ -984,16 +984,28 @@
     $j(el).append('<div class="card"><h3>ช่วงที่วิทยาลัยประกาศหยุดเรียนให้สอนออนไลน์</h3>' +
       '<p class="small muted">ครูรายงานการสอนออนไลน์ได้เฉพาะคาบในวันที่อยู่ในช่วงเหล่านี้ ถ้ายังไม่มีช่วงใด ครูและแผนกจะไม่เห็นเมนูรายงานการสอนออนไลน์</p>' +
       (periods.length ? '<div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>ตั้งแต่</th><th>ถึง</th><th>ประกาศ / เหตุผล</th><th></th></tr></thead><tbody>' +
-        periods.map(function (p, i) { return '<tr><td class="text-nowrap">' + esc(thDate(p.from)) + '</td><td class="text-nowrap">' + esc(thDate(p.to)) + '</td><td>' + esc(p.note || '') + '</td><td class="text-end"><button class="btn sm" data-op-del="' + i + '">ลบ</button></td></tr>'; }).join('') +
+        periods.map(function (p, i) { return '<tr><td class="text-nowrap">' + esc(thDate(p.from)) + '</td><td class="text-nowrap">' + esc(thDate(p.to)) + '</td><td>' + esc(p.note || '') + '</td><td class="text-end text-nowrap"><button class="btn sm" data-op-edit="' + i + '">แก้ไข</button> <button class="btn sm" data-op-del="' + i + '">ลบ</button></td></tr>'; }).join('') +
         '</tbody></table></div>' : '<p class="muted">ยังไม่มีช่วงประกาศ</p>') +
       '<div class="d-flex flex-wrap gap-2 align-items-end"><label class="small">ตั้งแต่<input type="date" id="opF" class="form-control form-control-sm"></label><label class="small">ถึง<input type="date" id="opT" class="form-control form-control-sm"></label>' +
-      '<label class="small grow">ประกาศ / เหตุผล<input id="opN" class="form-control form-control-sm" placeholder="เช่น ประกาศวิทยาลัยฯ ที่ 12/2569 หยุดเรียนเนื่องจากน้ำท่วม"></label><button class="btn pri" id="opAdd">เพิ่มช่วง</button></div></div>');
+      '<label class="small grow">ประกาศ / เหตุผล<input id="opN" class="form-control form-control-sm" placeholder="เช่น ประกาศวิทยาลัยฯ ที่ 12/2569 หยุดเรียนเนื่องจากน้ำท่วม"></label><button class="btn pri" id="opAdd">เพิ่มช่วง</button><button class="btn d-none" id="opCancel">ยกเลิกแก้ไข</button></div></div>');
     function saveP(list, msg) { api('saveSettings', S.token, { teach_online_periods: JSON.stringify(list) }).then(function (ns) { S.settings = ns; toast(msg); VIEWS['teach-switch'](el); }); }
+    var editing = -1; // ลำดับช่วงที่กำลังแก้ไข (-1 = เพิ่มช่วงใหม่)
+    function setEdit(i) {
+      editing = i; var p = periods[i] || {};
+      $j('#opF', el).val(i < 0 ? '' : p.from); $j('#opT', el).val(i < 0 ? '' : p.to); $j('#opN', el).val(i < 0 ? '' : (p.note || ''));
+      $j('#opAdd', el).text(i < 0 ? 'เพิ่มช่วง' : 'บันทึกการแก้ไข'); $j('#opCancel', el).toggleClass('d-none', i < 0);
+      $j('tr', el).removeClass('table-warning'); if (i >= 0) $j('[data-op-edit="' + i + '"]', el).closest('tr').addClass('table-warning');
+    }
     $j('#opAdd', el).on('click', function () {
       var f = $j('#opF').val(), t = $j('#opT').val() || f;
       if (!f) return toast('ระบุวันเริ่มต้น', 1);
-      saveP(periods.concat([{ from: f, to: t, note: $j('#opN').val().trim() }]), 'เพิ่มช่วงประกาศแล้ว');
+      if (t < f) return toast('วันสิ้นสุดต้องไม่ก่อนวันเริ่มต้น', 1);
+      var item = { from: f, to: t, note: $j('#opN').val().trim() };
+      if (editing >= 0) saveP(periods.map(function (x, n) { return n === editing ? item : x; }), 'แก้ไขช่วงประกาศแล้ว');
+      else saveP(periods.concat([item]), 'เพิ่มช่วงประกาศแล้ว');
     });
+    $j('#opCancel', el).on('click', function () { setEdit(-1); });
+    $j('[data-op-edit]', el).on('click', function () { setEdit(Number($j(this).data('opEdit'))); $j('#opF', el).trigger('focus'); });
     $j('[data-op-del]', el).on('click', function () {
       var i = Number($j(this).data('opDel')), p = periods[i];
       if (!confirm('ลบช่วง ' + thDate(p.from) + ' – ' + thDate(p.to) + '? ครูจะรายงานคาบในช่วงนี้ไม่ได้อีก (รายงานที่ส่งแล้วยังอยู่)')) return;
