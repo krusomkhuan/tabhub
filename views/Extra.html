@@ -149,6 +149,9 @@
       '<span class="cv-sig-under">( ' + esc(who || rpSigDots) + ' )' + (roleHtml ? '<br>' + roleHtml : '') + '</span></span></span>';
   };
   var rpSign = function (name, role, suffix) { return '<div>' + rpSigLine(name, role ? esc(role) : '', window.Sig ? Sig.slot(name) : '', suffix) + '</div>'; };
+  /* ช่องลงชื่อผู้จัดทำบันทึกข้อความ (ขอ/รายงานสอนชดเชย ขอ/รายงานสอนแทน): วันที่จัดทำเอกสารใต้ตำแหน่ง
+     วันที่ในหัวบันทึกข้อความยังเว้นว่างตามเดิมให้งานสารบรรณเติม */
+  var rpSignDated = function (name, role) { return '<div>' + rpSigLine(name, (role ? esc(role) + '<br>' : '') + 'วันที่ ' + thLongDate(todayStr()), window.Sig ? Sig.slot(name) : '') + '</div>'; };
   var deptHead = function (t) { return Grid.deptHead(S.D.Teachers, t.department_id) || {}; };
   /* unit: หน่วยงานเจ้าของเรื่องต่อท้ายส่วนราชการ ตามแบบบันทึกข้อความงานสารบรรณ เช่น แผนกวิชา */
   var rpMemoHead = function (subject, no, date, unit) {
@@ -203,7 +206,7 @@
     var first = reports[0], t = IDX.Teachers[first.teacher_id] || {}, rank = rankText(t.position), dept = deptName(t.department_id);
     var sorted = reports.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.start - b.start; });
     var head = rpMemoHead(kind === 'makeup' ? 'รายงานผลการสอนชดเชย' : 'รายงานผลการสอนแทนและดูแลผู้เรียนแทน', first.memo_no, '', dept ? 'แผนกวิชา' + dept : '');
-    var sign = '<div class="rp-sign-one">' + rpSign(t.name, 'ตำแหน่ง ' + rank) + '</div>';
+    var sign = '<div class="rp-sign-one">' + rpSignDated(t.name, 'ตำแหน่ง ' + rank) + '</div>';
     if (kind === 'makeup') {
       return '<div class="page rp-page rp-memo" data-pdf-width="760">' + head + '<p class="rp-para">' + esc(thNum(first.memo_reason || '')) + '</p><table class="rp-table"><thead><tr><th>วัน/เดือน/ปี</th><th>เวลาที่สอน</th><th>รหัส/ชื่อวิชา</th><th>เนื้อหา/เรื่องที่สอน</th><th>หมายเหตุ</th></tr></thead><tbody>' +
         sorted.map(function (r) { var c = courseOf(r.course_id); return '<tr><td>' + shortDate(r.date) + '</td><td>' + timeRange(r.start, r.length) + '</td><td data-lookup="course" data-field="combined">' + esc(thNum(c.code)) + '<br>' + esc(c.name) + '</td><td class="rp-left">' + esc(thNum(r.topic)).replace(/\n/g, '<br>') + '</td><td>' + thNum(r.length) + ' คาบ</td></tr>'; }).join('') +
@@ -809,7 +812,7 @@
         var types = Sched.hourTypes(session, plan, c), inside = 0, outside = 0;
         for (var k = 0; k < Number(r.length); k++) { if ((types[k] || session.hour_type || plan.hour_type || 'in') === 'out') outside++; else inside++; }
         return '<tr><td>' + shortDate(r.date) + '</td><td data-lookup="course" data-field="name">' + text(c.name) + '</td><td data-lookup="course" data-field="code">' + text(c.code) + '</td><td data-lookup="group" data-field="level">' + esc(parts[0]) + '</td><td data-lookup="group" data-field="room">' + esc(parts[1]) + '</td><td>' + timeRange(r.start, r.length) + '</td><td>' + (inside ? thNum(inside) : '') + '</td><td>' + (outside ? thNum(outside) : '') + '</td><td>' + text((IDX.Teachers[r.teacher_id] || {}).name) + '</td></tr>';
-      }).join('') + '</tbody></table><p class="rp-para">จึงเรียนมาเพื่อโปรดทราบ</p><div class="rp-sign-one">' + rpSign(t.name, 'ตำแหน่ง ' + (f.rank || blank)) + '</div>' + rpApproval(t, 'เพื่อโปรดทราบ') + '</div>';
+      }).join('') + '</tbody></table><p class="rp-para">จึงเรียนมาเพื่อโปรดทราบ</p><div class="rp-sign-one">' + rpSignDated(t.name, 'ตำแหน่ง ' + (f.rank || blank)) + '</div>' + rpApproval(t, 'เพื่อโปรดทราบ') + '</div>';
     // ภาพและเนื้อหาอยู่หน้าถัดจากบันทึกข้อความ แยกตามวิชา/วัน/กลุ่ม โดยใช้ภาพและเนื้อหาของวิชานั้น
     return html + srActivityPages(rows, f.parts);
   }
@@ -896,7 +899,7 @@
       '<p class="rp-para">เพื่อให้การจัดการเรียนการสอนเป็นไปตามหลักสูตร และผู้เรียนได้รับความรู้ครบตามจำนวนชั่วโมงที่กำหนด ข้าพเจ้าจึงขออนุญาตจัดการเรียนการสอนชดเชย โดยมีรายละเอียด ดังนี้</p>' +
       '<table class="rp-table"><thead><tr><th colspan="4">รายวิชาที่ไม่สามารถทำการสอนปกติได้</th><th colspan="3">รายละเอียดการสอนชดเชย</th></tr><tr><th>วัน/เดือน/ปี</th><th>เวลา</th><th>รหัส/วิชา</th><th>แผนก/ชั้นปี</th><th>วัน/เดือน/ปี</th><th>เวลา</th><th>หมายเหตุ</th></tr></thead><tbody>' +
       jointRows(rows).map(function (r) { var c = courseOf(r.course_id), s = sessionOf(r.session_id); return '<tr><td>' + shortDate(r.original_date) + '</td><td>' + (s.start ? timeRange(s.start, s.length) : '') + '</td><td data-lookup="course" data-field="combined">' + esc(thNum(c.code)) + '<br>' + esc(c.name) + '</td><td data-lookup="group" data-field="combined">' + esc(jointGroups(r)) + '</td><td>' + shortDate(r.date) + '</td><td>' + timeRange(r.start, r.length) + '</td><td>' + thNum(r.length) + ' คาบ</td></tr>'; }).join('') +
-      '</tbody></table><p class="rp-para" style="margin-top:10px">จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต</p><div class="rp-sign-one">' + rpSign(t.name, 'ตำแหน่ง ' + (t.position || 'ครู')) + '</div>' + rpApproval(t, 'เพื่อโปรดพิจารณาอนุญาต') + '</div>';
+      '</tbody></table><p class="rp-para" style="margin-top:10px">จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต</p><div class="rp-sign-one">' + rpSignDated(t.name, 'ตำแหน่ง ' + (t.position || 'ครู')) + '</div>' + rpApproval(t, 'เพื่อโปรดพิจารณาอนุญาต') + '</div>';
     var from = dates[0], to = dates[dates.length - 1], when = from === to ? thLongDate(from) : thLongDate(from) + ' ถึงวันที่ ' + thLongDate(to);
     // หนังสือถึงผู้ปกครองตามแบบฟอร์มวิทยาลัย: ไม่พิมพ์เลขที่หนังสือและวันที่ (งานสารบรรณเติมเอง)
     var dots = function (n) { return new Array(n + 1).join('.'); };
@@ -952,7 +955,7 @@
       jointRows(rows).map(function (r) { var c = courseOf(r.course_id), s = sessionOf(r.session_id); return '<tr><td>' + shortDate(r.original_date || r.date) + '</td><td>' + timeRange(r.start || s.start, r.length || s.length) + '</td><td data-lookup="course" data-field="combined">' + esc(thNum(c.code)) + '<br>' + esc(c.name) + '</td><td data-lookup="group" data-field="combined">' + esc(jointGroups(r)) + '</td><td>' + thNum(r.length) + '</td><td>' + esc(nm('Teachers', r.teacher_id)) + '</td></tr>'; }).join('') +
       '</tbody></table>' + (f.work.trim() ? '<p class="rp-para" style="margin-top:8px">งานที่มอบหมายให้ผู้เรียน ' + esc(thNum(f.work)) + '</p>' : '') +
       '<p class="rp-para" style="margin-top:10px">จึงเรียนมาเพื่อโปรดพิจารณาอนุญาต</p>' +
-      '<div class="rp-sign-one">' + rpSign(by.name, 'ครูผู้สอน') + '</div>' + rpApproval(t, 'เพื่อโปรดพิจารณาอนุญาต') + '</div>';
+      '<div class="rp-sign-one">' + rpSignDated(by.name, 'ครูผู้สอน') + '</div>' + rpApproval(t, 'เพื่อโปรดพิจารณาอนุญาต') + '</div>';
     // แนบตารางสอนของครูที่ลาและครูผู้สอนแทน (หน้าแนวนอน) ให้ผู้พิจารณาเห็นคาบที่ว่าง/ซ้อน
     var sheets = !f.timetables ? '' : [first.original_teacher_id, first.teacher_id].filter(function (id, i, a) { return id && a.indexOf(id) === i; }).map(function (id) {
       return teacherSheet(id).replace('<div class="page ts-page', '<div class="page rp-page rp-ts ts-page');
