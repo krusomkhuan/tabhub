@@ -138,6 +138,9 @@ function ot_item(array $D, array $s, string $date, int $day, int $p, string $tid
   if (!$sub) {
     $a = ot_absent_at($D['absences'], $tid, $date, $p);
     if ($a) $it['absent'] = js_true($a['type'] ?? '') ? $a['type'] : 'ลา';
+    // คาบสถานประกอบการ/นิเทศ สอนชดเชย/สอนแทนไม่ได้ (ข้อ 6) ถ้าวันนั้นครูลา/ไปราชการตามบันทึกสอนชดเชยหรือสอนแทน
+    // แม้ยังไม่บันทึกวันลา ก็ไม่นับเป็นคาบที่สอน (ต้องตรงกับ OtCore.js)
+    elseif (js_true($it['no_claim'] ?? '') && ($why = ot_away_by_subs($D['subs'], $tid, $date)) !== null) $it['absent'] = $why . ' — ไม่ได้ออกนิเทศ (อนุมานจากบันทึกสอนชดเชย/สอนแทน ควรบันทึกวันลา/ไปราชการให้ครบ)';
     // ครูผู้สอนเดิมที่มีผู้สอนแทน/ชดเชยในวันนั้น = ไม่ได้สอนจริง
     // ยกเว้นสอนชดเชยที่รายงานผลแล้ว: นับชั่วโมงที่คาบเดิมตามตารางสอน แทนวันที่สอนชดเชย
     $madeUp = null; $other = false;
@@ -165,6 +168,17 @@ function ot_item(array $D, array $s, string $date, int $day, int $p, string $tid
     $it['pending'] = 'รอแนบรายงานผลการสอนชดเชย';
   }
   return $it;
+}
+
+/** วันที่ครูลา/ไปราชการ ตามเหตุผลของสอนชดเชย/สอนแทนที่บันทึกไว้ คืนเหตุผล หรือ null (ต้องตรงกับ Ot.awayBySubs) */
+function ot_away_by_subs(array $subs, string $tid, string $date): ?string {
+  foreach ($subs as $r) {
+    $od = js_true($r['original_date'] ?? '') ? $r['original_date'] : $r['date'];
+    if ((string)$r['original_teacher_id'] !== $tid || substr((string)$od, 0, 10) !== $date || in_array((string)$r['status'], ['cancelled', 'deleted'], true)) continue;
+    $why = trim((string)($r['reason'] ?? ''));
+    if (preg_match('/ลา|ราชการ/u', $why)) return $why;
+  }
+  return null;
 }
 
 /** ครูมีคาบสอนของตนเองตามตารางในวันและคาบนี้หรือไม่ (ไม่นับคาบที่กำลังสอนแทน) */

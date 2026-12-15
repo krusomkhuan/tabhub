@@ -174,6 +174,15 @@ var Ot = (function () {
     return out;
   }
 
+  /** วันที่ครูลา/ไปราชการ ตามเหตุผลของสอนชดเชย/สอนแทนที่บันทึกไว้ คืนเหตุผล หรือ null (ต้องตรงกับ ot_away_by_subs) */
+  function awayBySubs(subs, tid, date) {
+    var hit = (subs || []).filter(function (r) {
+      return String(r.original_teacher_id) === tid && String(r.original_date || r.date).slice(0, 10) === date
+        && String(r.status) !== 'cancelled' && String(r.status) !== 'deleted' && /ลา|ราชการ/.test(String(r.reason || '').trim());
+    })[0];
+    return hit ? String(hit.reason).trim() : null;
+  }
+
   function ownSessionAt(sessions, tid, day, p, exceptId) {
     return (sessions || []).some(function (x) {
       return String(x.id) !== exceptId && n(x.day) === day && String(x.teacher_ids).split(',').indexOf(tid) >= 0 && p >= n(x.start) && p < n(x.start) + n(x.length);
@@ -193,6 +202,9 @@ var Ot = (function () {
     if (!sub) {
       var a = absentAt(D.absences, tid, date, p);
       if (a) it.absent = a.type || 'ลา';
+      // คาบสถานประกอบการ/นิเทศ สอนชดเชย/สอนแทนไม่ได้ (ข้อ 6) ถ้าวันนั้นครูลา/ไปราชการตามบันทึกสอนชดเชยหรือสอนแทน
+      // แม้ยังไม่บันทึกวันลา ก็ไม่นับเป็นคาบที่สอน (ต้องตรงกับ ot.php)
+      else if (it.no_claim) { var why = awayBySubs(D.subs, tid, date); if (why !== null) it.absent = why + ' — ไม่ได้ออกนิเทศ (อนุมานจากบันทึกสอนชดเชย/สอนแทน ควรบันทึกวันลา/ไปราชการให้ครบ)'; }
       // ครูผู้สอนเดิมที่มีผู้สอนแทน/ชดเชยในวันนั้น = ไม่ได้สอนจริง
       // ยกเว้นสอนชดเชยที่รายงานผลแล้ว: นับชั่วโมงที่คาบเดิมตามตารางสอน แทนวันที่สอนชดเชย (ต้องตรงกับ ot.php)
       var madeUp = null, other = false;
