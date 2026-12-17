@@ -27,15 +27,15 @@ function sub_doc_scope(array $me, $subIds): array {
 }
 
 /**
- * รายการสอนชดเชยที่มีเอกสารรายงานการสอนบันทึกในระบบแล้ว: [รหัสรายการ => รหัสเอกสาร]
+ * รายการสอนชดเชยที่มีเอกสารรายงานการสอนบันทึกในระบบแล้ว: [รหัสรายการ => ['id' => รหัสเอกสาร, 'at' => วันที่บันทึก]]
  * ใช้ร่วมกับการแนบลิงก์ เพื่อให้แถบเตือน รายการ และการตรวจใบเบิกเห็นสถานะเดียวกัน
  */
 function sub_reported_map(): array {
   assert_table('SubDocs');
   $map = [];
   // รายงานฉบับรวม หรือส่วนของรายวิชาที่บันทึกแล้ว นับว่ารายวิชานั้นรายงานแล้ว
-  foreach (db()->query("SELECT `id`, `sub_ids` FROM `SubDocs` WHERE `kind` IN ('sub_report', 'sub_part') ORDER BY `_seq`")->fetchAll() as $d) {
-    foreach (explode(',', (string)$d['sub_ids']) as $s) if ($s !== '' && !isset($map[$s])) $map[$s] = (string)$d['id'];
+  foreach (db()->query("SELECT `id`, `sub_ids`, `created_at` FROM `SubDocs` WHERE `kind` IN ('sub_report', 'sub_part') ORDER BY `_seq`")->fetchAll() as $d) {
+    foreach (explode(',', (string)$d['sub_ids']) as $s) if ($s !== '' && !isset($map[$s])) $map[$s] = ['id' => (string)$d['id'], 'at' => (string)($d['created_at'] ?? '')];
   }
   return $map;
 }
@@ -45,8 +45,12 @@ function ot_subs_with_reports(array $rows): array {
   $map = sub_reported_map();
   foreach ($rows as &$r) {
     if (($r['type'] ?? '') !== 'makeup' || !isset($map[$r['id'] ?? ''])) continue;
-    $r['report_doc'] = $map[$r['id']];
+    $m = $map[$r['id']];
+    $r['report_doc'] = $m['id'];
     $r['report_done'] = 'true';
+    // วันที่รายงานในระบบ = วันที่ที่รายงานก่อน (แนบลิงก์ หรือบันทึกเอกสาร)
+    $at = (string)($r['report_at'] ?? '');
+    if ($m['at'] !== '' && ($at === '' || strcmp($m['at'], $at) < 0)) $r['report_at'] = $m['at'];
   }
   unset($r);
   return $rows;

@@ -308,13 +308,16 @@ function claimPrintHtml(d, sch, evaluated) {
           }
         });
         if (row.sub) notes.push(row.sub === 'sub' ? 'สอนแทน' : 'สอนชดเชย');
-        if (row.items.some(function (it) { return it.made_up; })) notes.push('ชดเชยแล้ว');
+        var madeUp = row.items.filter(function (it) { return it.made_up; });
+        if (madeUp.length) notes.push('ชดเชยแล้ว');
+        // วันที่รายงานผลการสอนชดเชยในระบบ แสดงเป็นบรรทัดที่ 2
+        var reported = madeUp.map(function (it) { return it.made_up_report || ''; }).filter(function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); }).sort();
         sum.vc += load.vc; sum.vs += load.vs; sum.claim += claim; sum.money += amount;
         var a = times[row.from - 1] || ['', ''], b = times[row.to - 1] || a;
         var uniq = notes.filter(function (n, k) { return notes.indexOf(n) === k; });
         return '<tr>' + (i ? '' : '<td rowspan="' + list.length + '" class="otf-day">' + esc(S.days[Ot.dow(Ot.parse(date))] || '') + '<br>' + thDate(date) + '</td>') +
           '<td class="otf-left">' + esc(co.name) + '</td><td>' + esc(co.code) + '</td><td>' + row.groups.map(function (g) { return esc(groupCode(g)); }).join('<br>') + '</td><td>' + dot(a[0]) + '-' + dot(b[1]) + '</td><td>' + (row.students || '-') + '</td>' +
-          '<td>' + num(load.vc) + '</td><td>' + num(load.vs) + '</td><td>' + num(claim) + '</td><td>' + (claim ? num(rt) : '-') + '</td><td>' + (claim ? num(amount) : '-') + '</td><td class="otf-small">' + esc(uniq.join(', ')) + '</td></tr>';
+          '<td>' + num(load.vc) + '</td><td>' + num(load.vs) + '</td><td>' + num(claim) + '</td><td>' + (claim ? num(rt) : '-') + '</td><td>' + (claim ? num(amount) : '-') + '</td><td class="otf-small">' + esc(uniq.join(', ')) + (reported.length ? '<br>' + thDate(reported[reported.length - 1]) : '') + '</td></tr>';
       }).join('');
     }).join('');
     var mark = function (k) { return k === l ? '√' : '&nbsp;&nbsp;&nbsp;'; };

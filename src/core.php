@@ -40,7 +40,7 @@ const SCHEMA = [
   'OtBlocked'    => ['id', 'name', 'round_id', 'day', 'start_date', 'end_date', 'period_from', 'period_to'],
   'OtAbsences'   => ['id', 'round_id', 'teacher_id', 'date', 'period_from', 'period_to', 'type', 'note', 'created_by'],
   'OtSubs'       => ['id', 'round_id', 'type', 'reason', 'original_teacher_id', 'teacher_id', 'session_id', 'group_id', 'course_id', 'original_date',
-                     'date', 'start', 'length', 'report_due', 'report_done', 'report_link', 'status', 'note', 'created_by', 'created_at'],
+                     'date', 'start', 'length', 'report_due', 'report_done', 'report_link', 'report_at', 'status', 'note', 'created_by', 'created_at'],
   'OtClaims'     => ['id', 'round_id', 'teacher_id', 'scheme_id', 'weeks', 'status', 'hours', 'amount', 'summary', 'updated_by', 'updated_at', 'locked_by', 'locked_at'],
   'OtSubmissions'=> ['id', 'round_id', 'department_id', 'status', 'note', 'snapshot', 'created_by', 'created_at'],
   // การยืนยันส่งงบหน้าแผนกวิชารายภาคเรียน (status = confirmed | cancelled) ใช้ในรายงานติดตามการส่งงาน

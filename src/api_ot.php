@@ -665,6 +665,8 @@ function api_otSubReport($token = '', $id = '', $link = '', $done = true) {
     foreach (ot_sub_batch($rows, $i) as $k) {
       $rows[$k]['report_link'] = js_true($link) ? $link : $rows[$k]['report_link'];
       $rows[$k]['report_done'] = $done !== false;
+      // วันที่รายงานในระบบ: เก็บครั้งแรกที่รายงาน ยกเลิกรายงานแล้วล้างค่า
+      $rows[$k]['report_at'] = $done === false ? '' : (js_true($rows[$k]['report_at'] ?? '') ? $rows[$k]['report_at'] : cell(now_dt()));
     }
     writeTable('OtSubs', $rows);
     return true;

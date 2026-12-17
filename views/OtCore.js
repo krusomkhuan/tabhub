@@ -218,7 +218,7 @@ var Ot = (function () {
       if (madeUp && !other) {
         // คาบเรียนรวมที่แยกกลุ่มไปสอนชดเชย: นับคาบเดิมเมื่อรายงานผลครบทุกกลุ่มแล้ว (ต้องตรงกับ ot.php)
         if (jointMakeupWaiting(D, s, tid, date)) it.absent = 'รอรายงานผลสอนชดเชยครบทุกกลุ่มของคาบเรียนรวม';
-        else { it.absent = ''; it.made_up = String(madeUp.date).slice(0, 10); }
+        else { it.absent = ''; it.made_up = String(madeUp.date).slice(0, 10); it.made_up_report = String(madeUp.report_at || '').slice(0, 10); }
       }
     } else if (sub.type === 'sub' && ownSessionAt(D.sessions, tid, day, p, String(s.id))) {
       // ระเบียบข้อ 8: ครูผู้สอนแทนเบิกได้เฉพาะคาบที่ตารางสอนของตนเองว่าง (ต้องตรงกับ ot.php)

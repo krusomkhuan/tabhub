@@ -155,7 +155,7 @@ function ot_item(array $D, array $s, string $date, int $day, int $p, string $tid
     if ($madeUp && !$other) {
       // คาบเรียนรวมที่แยกกลุ่มไปสอนชดเชย: นับคาบเดิมเมื่อรายงานผลครบทุกกลุ่มแล้ว (ยุบเป็นชั่วโมงเดียว)
       if (ot_joint_makeup_waiting($D, $s, $tid, $date)) $it['absent'] = 'รอรายงานผลสอนชดเชยครบทุกกลุ่มของคาบเรียนรวม';
-      else { $it['absent'] = ''; $it['made_up'] = substr((string)$madeUp['date'], 0, 10); }
+      else { $it['absent'] = ''; $it['made_up'] = substr((string)$madeUp['date'], 0, 10); $it['made_up_report'] = substr((string)($madeUp['report_at'] ?? ''), 0, 10); }
     }
   } elseif ($sub['type'] === 'sub' && ot_own_session_at($D['sessions'], $tid, $day, $p, (string)$s['id'])) {
     // ระเบียบข้อ 8: ครูผู้สอนแทนเบิกได้เฉพาะคาบที่ตารางสอนของตนเองว่าง
