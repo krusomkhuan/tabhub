@@ -698,6 +698,8 @@
   /* กรรมการตรวจสอบเอกสาร: ล่างสุดของแบบสรุป */
   .receipt-committee { display: flex; margin-top: 12px; }
   .receipt-committee > div { flex: 1 1 0; text-align: center; }
+  /* แบบสรุป: กรรมการตรวจอยู่ใต้ข้อ 1 และ 2 กินเต็มแถวของตาราง ช่องตรงกับคอลัมน์ข้อ 1/2 */
+  .otf-opinions > .receipt-committee { grid-column: 1 / -1; gap: 18px; margin: 0 0 4px; overflow-x: visible; }
   /* มุมมองแบบฟอร์มบนหน้าจอ (ปุ่ม แบบฟอร์มใบเบิก): ซ่อนหน้าเลือกชั่วโมง แสดงแบบฟอร์มเป็นแผ่น A4 */
   .ot-form-bar { display: none; }
   #oMain.show-form .ot-claim-editor { display: none; }
@@ -717,9 +719,8 @@
     .print-only.ot-form { display: block; margin: 0; padding: 0; }
     .otf-page { break-after: page; page-break-after: always; }
     .otf-page:last-child { break-after: auto; page-break-after: auto; }
-    /* แบบสรุปเต็มความสูงหน้า (297 − ขอบ 20 = 277 มม. เผื่อไว้) ให้กรรมการตรวจสอบเอกสารอยู่ล่างสุด */
+    /* แบบสรุปเต็มความสูงหน้า (297 − ขอบ 20 = 277 มม. เผื่อไว้) */
     .otf-summary { display: flex; flex-direction: column; min-height: 272mm; }
-    .otf-summary .receipt-committee { margin-top: auto; }
     .otf-table thead { display: table-header-group; }
     .otf-table tr { break-inside: avoid; }
   }

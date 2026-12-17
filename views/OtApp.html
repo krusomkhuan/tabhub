@@ -255,14 +255,14 @@ function claimPrintHtml(d, sch, evaluated) {
     '<div class="otf-opinions">' +
     '<div><b>1. ความเห็นหัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้</b><div class="otf-ind">ได้ตรวจสอบแล้วมีความถูกต้องเห็นควรอนุมัติ</div>' + sign(st.signer_curriculum, 'หัวหน้างานพัฒนาหลักสูตรและการจัดการเรียนรู้') + dateLine + '</div>' +
     '<div><b>2. ความเห็นรองผู้อำนวยการฝ่ายวิชาการ</b><div class="otf-ind">(&nbsp;&nbsp;&nbsp;) เห็นควรอนุมัติ &nbsp;&nbsp;(&nbsp;&nbsp;&nbsp;) ไม่เห็นควรอนุมัติ</div>' + sign(st.signer_deputy, 'รองผู้อำนวยการฝ่ายวิชาการ') + dateLine + '</div>' +
+    // กรรมการตรวจสอบเอกสาร อยู่ใต้ข้อ 1 และ 2 (ประธานใต้ข้อ 1, กรรมการใต้ข้อ 2)
+    '<div class="receipt-committee">' + ['ประธานกรรมการตรวจ', 'กรรมการตรวจ'].map(function (role) {
+      return '<div><span class="cv-sig"><span class="cv-sig-label">ลงชื่อ&nbsp;</span><span class="cv-sig-body">' + line + '<span class="cv-sig-under">(' + line + ')<br>' + role + '</span></span></span></div>';
+    }).join('') + '</div>' +
     '<div><b>3. รองผู้อำนวยการฝ่ายบริหารทรัพยากร</b><div class="otf-ind">(&nbsp;&nbsp;&nbsp;) เห็นควรอนุมัติ &nbsp;&nbsp;(&nbsp;&nbsp;&nbsp;) ไม่เห็นควรอนุมัติ</div>' + sign(st.signer_admin_deputy, 'รองผู้อำนวยการฝ่ายบริหารทรัพยากร') + dateLine + '</div>' +
     '<div><b>4. ผู้อนุมัติ</b><div class="otf-ind">(&nbsp;&nbsp;&nbsp;) อนุมัติ &nbsp;&nbsp;(&nbsp;&nbsp;&nbsp;) ไม่อนุมัติ</div>' + sign(st.signer_director, 'ผู้อำนวยการ' + esc(college)) + dateLine + '</div></div>' +
     '<div class="otf-two"><div><p>ผู้รับเงิน ได้รับเงินค่าปฏิบัติการสอนพิเศษ รวมจำนวน ' + money(total) + ' บาท</p>' + sign(t.name, '', 'ผู้รับเงิน') + '</div>' +
-    '<div><p>ผู้จ่ายเงิน ได้จ่ายเงินถูกต้องแล้ว</p>' + sign(st.signer_finance, 'หัวหน้างานการเงิน') + dateLine + '</div></div>' +
-    // กรรมการตรวจสอบเอกสาร อยู่ล่างสุดของหน้าแรก
-    '<div class="receipt-committee">' + ['ประธานกรรมการตรวจ', 'กรรมการตรวจ'].map(function (role) {
-      return '<div><span class="cv-sig"><span class="cv-sig-label">ลงชื่อ&nbsp;</span><span class="cv-sig-body">' + line + '<span class="cv-sig-under">(' + line + ')<br>' + role + '</span></span></span></div>';
-    }).join('') + '</div></div>';
+    '<div><p>ผู้จ่ายเงิน ได้จ่ายเงินถูกต้องแล้ว</p>' + sign(st.signer_finance, 'หัวหน้างานการเงิน') + dateLine + '</div></div></div>';
   };
 
   // ---------- ใบเบิกรายสัปดาห์ ----------
