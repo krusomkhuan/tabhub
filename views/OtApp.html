@@ -384,13 +384,13 @@ function renderClaim() {
     '<div class="row" style="margin-top:12px"><b class="grow">รวมทั้งรอบ: เบิก ' + total.h + ' ชม. · ' + money(total.a) + ' บาท</b>' +
     (total.err ? '<span class="tag bad">ยังผิดกติกา ' + total.err + ' ข้อ</span>' : '<span class="tag ok">ผ่านกติกา</span>') +
     (canEdit ? '<button class="btn sm" id="oAuto">เลือกอัตโนมัติทุกสัปดาห์</button><button class="btn sm" id="oSave">บันทึก</button><button class="btn pri sm" id="oLock">ยืนยันและล็อกการเบิก</button>' : '') +
-    '<button class="btn sm" id="oForm" title="ดูแบบสรุปและใบเบิกรายสัปดาห์ แก้ข้อความก่อนพิมพ์ หรือส่งออก Excel">📄 แบบฟอร์มใบเบิก</button><button class="btn sm" onclick="window.print()">🖨 พิมพ์</button></div>' +
+    '<button class="btn sm" id="oForm" title="ดูแบบสรุปและใบเบิกรายสัปดาห์ แก้ข้อความก่อนพิมพ์ หรือดาวน์โหลดเป็น Word">📄 แบบฟอร์มใบเบิก</button><button class="btn sm" onclick="window.print()">🖨 พิมพ์</button></div>' +
     '<div class="small muted" style="margin-top:6px">คลิกชั่วโมงเพื่อสลับ: ไม่ใช้ → <span class="tag ok">ภาระ</span> → <span class="tag">เบิก</span> · สีเทา = ห้ามเบิก · ขีดฆ่า = ลา/ไปราชการ/หยุด (ภาระไม่ลดลง) · ⚠ = สอนชดเชยรอรายงาน · ชดเชย ✓ = รายงานผลแล้ว นับชั่วโมงที่คาบเดิม</div></div>' +
     absenceCard(d, canAbs) + weeksHtml + '</div>' +
     // แถบของมุมมองแบบฟอร์ม (แสดงเมื่อกด แบบฟอร์มใบเบิก): แก้ข้อความบนแบบฟอร์มได้ก่อนพิมพ์/ส่งออก ข้อความที่แก้ไม่บันทึกลงระบบ
     '<div class="card no-print ot-form-bar"><div class="row"><b class="grow">แบบฟอร์มใบเบิก · ' + esc(t.name) + '</b>' +
-    '<button class="btn sm" id="oFormBack">← กลับไปเลือกชั่วโมง</button><button class="btn sm" id="oFormEdit">✏️ แก้ไขข้อความ</button><button class="btn sm" id="oFormX">⬇️ Excel</button><button class="btn pri sm" onclick="window.print()">🖨 พิมพ์ / PDF</button></div>' +
-    '<div class="small muted" style="margin-top:6px">แก้ไขข้อความบนแบบฟอร์มได้โดยตรง (ใช้กับการพิมพ์และไฟล์ Excel ครั้งนี้ ไม่บันทึกลงระบบ — กลับไปเลือกชั่วโมงหรือโหลดหน้าใหม่ ข้อความจะกลับเป็นค่าจากระบบ)</div></div>' +
+    '<button class="btn sm" id="oFormBack">← กลับไปเลือกชั่วโมง</button><button class="btn sm" id="oFormEdit">✏️ แก้ไขข้อความ</button><button class="btn sm" id="oFormW" title="ดาวน์โหลดเป็นไฟล์ Word ไปแก้ไขในเครื่อง">⬇️ Word</button><button class="btn pri sm" onclick="window.print()">🖨 พิมพ์ / PDF</button></div>' +
+    '<div class="small muted" style="margin-top:6px">แก้ไขข้อความบนแบบฟอร์มได้โดยตรง (ใช้กับการพิมพ์และไฟล์ Word ครั้งนี้ ไม่บันทึกลงระบบ — กลับไปเลือกชั่วโมงหรือโหลดหน้าใหม่ ข้อความจะกลับเป็นค่าจากระบบ)</div></div>' +
     claimPrintHtml(d, sch, evaluated);
   box.classList.toggle('show-form', !!OT.showForm);
   bindClaimForm(d);
@@ -403,7 +403,7 @@ function renderClaim() {
   bindAbsence();
 }
 
-/* มุมมองแบบฟอร์มใบเบิกบนหน้าจอ: แก้ข้อความ ส่งออก Excel (หนึ่งหน้าต่อหนึ่งชีต) และพิมพ์ */
+/* มุมมองแบบฟอร์มใบเบิกบนหน้าจอ: แก้ข้อความ ดาวน์โหลด Word (.docx) และพิมพ์ */
 function bindClaimForm(d) {
   var box = $('#oMain'), pages = function () { return box.querySelectorAll('.ot-form .otf-page'); };
   function setEdit(on) {
@@ -414,14 +414,14 @@ function bindClaimForm(d) {
   if ($('#oForm')) $('#oForm').onclick = function () { OT.showForm = true; box.classList.add('show-form'); window.scrollTo(0, 0); };
   if ($('#oFormBack')) $('#oFormBack').onclick = function () { OT.showForm = false; setEdit(false); renderClaimKeepScroll(); };
   if ($('#oFormEdit')) $('#oFormEdit').onclick = function () { setEdit(!box.classList.contains('form-editing')); };
-  if ($('#oFormX')) $('#oFormX').onclick = function () {
+  if ($('#oFormW')) $('#oFormW').onclick = function () {
     var btn = this, list = pages();
     if (!list.length) return toast('ยังไม่มีแบบฟอร์ม', 1);
-    var names = Array.prototype.map.call(list, function (p, i) { return p.getAttribute('data-sheet') || 'หน้า ' + (i + 1); });
     btn.disabled = true;
-    Office.toXlsx(list, { sheets: names }).then(function (blob) {
-      Office.save(blob, Office.safeName('ใบเบิก ' + d.teacher.name + ' ' + thDate(d.round.start_date) + '-' + thDate(d.round.end_date)) + '.xlsx');
-      toast('ดาวน์โหลดไฟล์ Excel แล้ว (ไม่รวมลายเซ็น)');
+    // ขอบกระดาษเท่าแบบพิมพ์ (@page otform): บน/ล่าง 10 มม. ซ้าย/ขวา 12 มม.
+    Office.toDocx(list, { form: { top: 567, right: 680, bottom: 567, left: 680 } }).then(function (blob) {
+      Office.save(blob, Office.safeName('ใบเบิก ' + d.teacher.name + ' ' + thDate(d.round.start_date) + '-' + thDate(d.round.end_date)) + '.docx');
+      toast('ดาวน์โหลดไฟล์ Word แล้ว (ไม่รวมลายเซ็น)');
     }).catch(function () { toast('สร้างไฟล์ไม่สำเร็จ', 1); }).then(function () { btn.disabled = false; });
   };
 }

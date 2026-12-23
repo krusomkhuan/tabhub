@@ -1,7 +1,7 @@
 <script>
 /* ===================== ไฟล์ Word / Excel ของเอกสาร =====================
    ทำงานในเบราว์เซอร์ทั้งหมด ไม่ใช้ไลบรารีภายนอก
-   - toDocx(pages) / toXlsx(pages, opts): สร้างไฟล์จากเอกสารที่แสดงอยู่บนหน้าจอ (อ่านรูปแบบจากที่เบราว์เซอร์จัดแล้ว) opts.landscape = ตั้งหน้ากระดาษแนวนอน
+   - toDocx(pages, opts) / toXlsx(pages, opts): สร้างไฟล์จากเอกสารที่แสดงอยู่บนหน้าจอ (อ่านรูปแบบจากที่เบราว์เซอร์จัดแล้ว) opts.landscape = ตั้งหน้ากระดาษแนวนอน
    - fromFile(file): อ่าน .docx/.xlsx กลับเป็น HTML ของเอกสาร (หน้า .rp-page) เพื่อแก้ต่อบนเว็บหรือดูตัวอย่าง
    ลายเซ็นในไฟล์ Word ติดป้าย sig:<ชื่อ> ไว้ เมื่ออัปกลับจึงกลายเป็นช่องลายเซ็นของระบบตามเดิม */
 var Office = (function () {
@@ -87,11 +87,14 @@ var Office = (function () {
     var px = parseFloat(style.fontSize) || 16, th = /TH ?Sarabun|MemoSarabun|SarabunIT/i.test(first);
     return Math.round(px * 0.75 * (th ? 1 : 1.4) * 2) / 2;
   }
-  function DocxWriter(pages) {
-    this.pages = pages; this.media = []; this.relN = 1;
+  /* opts.form = { top, right, bottom, left } (twips): เอกสารแบบฟอร์มที่ต้องจัดหน้าตรงตามหน้าจอและจบในหน้าเดียว (ใบเบิกค่าสอน)
+     ใช้ขอบกระดาษที่กำหนด ระยะเยื้องและระยะบรรทัดตามตำแหน่งจริงบนหน้าจอ และไม่ใส่รูปลายเซ็น เพราะไฟล์นำไปแก้ตัวเลขต่อได้ */
+  function DocxWriter(pages, opts) {
+    this.pages = pages; this.media = []; this.relN = 1; this.form = opts && opts.form || null;
     var p0 = pages[0], st = cs(p0);
     var inner = p0.clientWidth - parseFloat(st.paddingLeft) - parseFloat(st.paddingRight);
-    this.textTw = 11906 - 1701 - 1134; // A4 ขอบซ้าย 3 ซม. ขวา 2 ซม.
+    this.mar = this.form || { top: 1134, right: 1134, bottom: 1134, left: 1701 }; // ปกติ A4 ขอบซ้าย 3 ซม. ขวา 2 ซม.
+    this.textTw = 11906 - this.mar.left - this.mar.right;
     this.k = this.textTw / Math.max(200, inner); // px → twips
   }
   DocxWriter.prototype.tw = function (px) { return Math.round(px * this.k); };
@@ -101,8 +104,11 @@ var Office = (function () {
     var r = '<w:rPr><w:rFonts w:ascii="' + f + '" w:hAnsi="' + f + '" w:cs="' + f + '" w:eastAsia="' + f + '"/>';
     if (parseInt(s.fontWeight, 10) >= 600) r += '<w:b/><w:bCs/>';
     if (s.fontStyle === 'italic') r += '<w:i/><w:iCs/>';
-    if (/underline/.test(s.textDecorationLine || s.textDecoration)) r += '<w:u w:val="single"/>';
+    if (!this.form && /underline/.test(s.textDecorationLine || s.textDecoration)) r += '<w:u w:val="single"/>';
+    var rgb = this.form && s.color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+    if (rgb && s.color !== 'rgb(0, 0, 0)') r += '<w:color w:val="' + rgb.slice(1).map(function (n) { return ('0' + Number(n).toString(16)).slice(-2); }).join('') + '"/>';
     var sz = Math.round(ptOf(s) * 2); r += '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/>';
+    if (this.form && /underline/.test(s.textDecorationLine || s.textDecoration)) r += '<w:u w:val="single"/>';
     return r + '</w:rPr>';
   };
   DocxWriter.prototype.textRun = function (txt, el) {
@@ -134,11 +140,42 @@ var Office = (function () {
       if (n.nodeType === 3) { var t = n.nodeValue.replace(/[\r\n]+/g, ' ').replace(/ {2,}/g, ' '); if (t.trim() || t === ' ') out.push(Promise.resolve(me.textRun(t, n.parentNode))); return; }
       if (n.nodeType !== 1 || cs(n).display === 'none') return;
       if (n.tagName === 'BR') { out.push(Promise.resolve('<w:r><w:br/></w:r>')); return; }
+      if (n.tagName === 'IMG' && me.form) return;
       if (n.tagName === 'IMG') { var slot = n.parentNode.classList && n.parentNode.classList.contains('sig-slot') ? n.parentNode : null; out.push(me.drawing(n, slot)); return; }
       me.inline(n, out);
     });
   };
+  /* โหมดแบบฟอร์ม: ย่อหน้าตามตำแหน่งบนหน้าจอ (shift = เลื่อนจุดกึ่งกลางของข้อความ, line = องค์ประกอบที่ใช้อ่านระยะบรรทัด) */
+  DocxWriter.prototype.formPPr = function (el, o) {
+    o = o || {};
+    var s = cs(el), r = el.getBoundingClientRect(), n = function (v) { return parseFloat(v) || 0; }, cell = /^T[DH]$/.test(el.tagName);
+    var left = this.tw(r.left + n(s.paddingLeft) - this.contentLeft), right = this.tw(this.contentRight - r.right + n(s.paddingRight)), shift = this.tw((o.shift || 0) * 2);
+    left = Math.max(0, left) + Math.max(0, shift); right = Math.max(0, right) + Math.max(0, -shift);
+    var lh = n(cs(o.line || el).lineHeight) || n(s.fontSize) * 1.2, ind = this.tw(n(s.textIndent)), jc = { center: 'center', right: 'right', end: 'right', justify: 'both' }[s.textAlign];
+    return '<w:pPr><w:spacing w:before="' + (cell || o.under ? 0 : this.tw(n(s.marginTop))) + '" w:after="' + (cell || o.noAfter ? 0 : this.tw(n(s.marginBottom))) + '" w:line="' + this.tw(lh) + '" w:lineRule="exact"/>' +
+      '<w:ind w:left="' + left + '" w:right="' + right + '"' + (ind > 0 && !o.under ? ' w:firstLine="' + ind + '"' : '') + '/>' + (jc ? '<w:jc w:val="' + jc + '"/>' : '') + '</w:pPr>';
+  };
+  /* ย่อหน้าคั่นสูงตามกำหนด: แทนระยะห่างของกล่อง และกันตารางที่อยู่ติดกันรวมเป็นตารางเดียว */
+  DocxWriter.prototype.gap = function (px, pageBreak) {
+    return '<w:p><w:pPr>' + (pageBreak ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="' + Math.max(20, this.tw(px || 0)) + '" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>';
+  };
+  /* ช่องลงชื่อ: บรรทัดเส้นจุด แล้วชื่อ/ตำแหน่งอยู่กึ่งกลางใต้เส้นจุด */
+  DocxWriter.prototype.signature = function (el, sig) {
+    var under = sig.querySelector('.cv-sig-under'), body = sig.querySelector('.cv-sig-body'), top = [], low = [], me = this;
+    var b = body.getBoundingClientRect(), r = el.getBoundingClientRect();
+    (function walk(node) {
+      Array.prototype.forEach.call(node.childNodes, function (n) {
+        if (n === under) return;
+        if (n.nodeType === 1 && n.contains(under)) return walk(n);
+        var one = { childNodes: [n] }; me.inline(one, top);
+      });
+    })(el);
+    me.inline(under, low);
+    var p1 = me.formPPr(el, { line: body, noAfter: true }), p2 = me.formPPr(el, { line: under, under: true, shift: (b.left + b.right - r.left - r.right) / 2 });
+    return Promise.all([Promise.all(top), Promise.all(low)]).then(function (x) { return '<w:p>' + p1 + x[0].join('') + '</w:p><w:p>' + p2 + x[1].join('') + '</w:p>'; });
+  };
   DocxWriter.prototype.pPr = function (el, extra) {
+    if (this.form) return this.formPPr(el);
     var s = cs(el), a = { center: 'center', right: 'right', end: 'right', justify: 'both' }[s.textAlign], p = '<w:pPr><w:spacing w:before="' + this.tw(parseFloat(s.marginTop) || 0) + '" w:after="' + this.tw(parseFloat(s.marginBottom) || 0) + '" w:line="240" w:lineRule="auto"/>';
     var ind = this.tw(parseFloat(s.textIndent) || 0), left = this.tw((parseFloat(s.paddingLeft) || 0) + (parseFloat(s.marginLeft) || 0));
     if (ind || left) p += '<w:ind w:left="' + Math.max(0, left) + '"' + (ind > 0 ? ' w:firstLine="' + ind + '"' : '') + '/>';
@@ -146,8 +183,8 @@ var Office = (function () {
     return p + (extra || '') + '</w:pPr>';
   };
   DocxWriter.prototype.para = function (el, runs) {
-    var me = this;
-    return Promise.all(runs).then(function (rs) { return '<w:p>' + me.pPr(el) + rs.join('') + '</w:p>'; });
+    var pp = this.pPr(el); // อ่านตำแหน่งทันที ก่อนขอบเนื้อหาเปลี่ยนไปยังช่องถัดไป
+    return Promise.all(runs).then(function (rs) { return '<w:p>' + pp + rs.join('') + '</w:p>'; });
   };
   /* บล็อก: แยกเป็นย่อหน้า ตาราง หรือแถวของกล่องที่วางเรียงกัน (ช่องลงชื่อหลายช่อง) */
   DocxWriter.prototype.block = function (el) {
@@ -155,6 +192,11 @@ var Office = (function () {
     if (s.display === 'none' || el.classList.contains('no-print') || el.hidden) return Promise.resolve('');
     if (el.tagName === 'TABLE') return me.table(el);
     var kids = Array.prototype.filter.call(el.children, function (c) { return cs(c).display !== 'none' && !c.hidden; });
+    if (me.form) {
+      var sigs = el.querySelectorAll('.cv-sig');
+      if (sigs.length === 1 && sigs[0].parentNode === el && !hasBlockChild(el) && sigs[0].querySelector('.cv-sig-body') && sigs[0].querySelector('.cv-sig-under')) return me.signature(el, sigs[0]);
+      if (/flex|grid/.test(s.display) && s.flexDirection !== 'column' && kids.length && kids.every(isBlock)) return me.formRows(el, kids);
+    }
     if (/flex|grid/.test(s.display) && kids.length && s.flexDirection !== 'column' && kids.every(function (c) { return isBlock(c); })) return me.row(el, kids);
     if (!hasBlockChild(el)) {
       var runs = []; me.inline(el, runs);
@@ -169,7 +211,20 @@ var Office = (function () {
       else if (n.nodeType === 1) { if (n.tagName === 'BR') pending.push(Promise.resolve('<w:r><w:br/></w:r>')); else if (n.tagName === 'IMG') pending.push(me.drawing(n, null)); else me.inline(n, pending); }
     });
     flush();
-    return Promise.all(out).then(function (a) { return a.join(''); });
+    var mt = parseFloat(s.marginTop) || 0, mb = parseFloat(s.marginBottom) || 0, wrap = me.form && !el.classList.contains('otf-page') && !/^T[DH]$/.test(el.tagName);
+    return Promise.all(out).then(function (a) { return (wrap && mt > 1 ? me.gap(mt) : '') + a.join('') + (wrap && mb > 1 ? me.gap(mb) : ''); });
+  };
+  /* โหมดแบบฟอร์ม: กล่องเรียงแนวนอนที่มีหลายแถว (grid) → ตารางไม่มีเส้นแถวละตาราง กล่องเดี่ยวเต็มแถวเป็นย่อหน้าธรรมดา */
+  DocxWriter.prototype.formRows = function (el, kids) {
+    var me = this, s = cs(el), lines = [];
+    kids.forEach(function (k) {
+      var top = k.getBoundingClientRect().top - (parseFloat(cs(k).marginTop) || 0), last = lines[lines.length - 1];
+      if (last && Math.abs(last.top - top) < 3) last.kids.push(k); else lines.push({ top: top, kids: [k] });
+    });
+    var gapY = parseFloat(s.rowGap) || 0;
+    return Promise.all(lines.map(function (l) { return l.kids.length > 1 ? me.row(el, l.kids) : me.block(l.kids[0]); })).then(function (a) {
+      return me.gap(parseFloat(s.marginTop) || 0) + a.join(me.gap(gapY)) + me.gap(parseFloat(s.marginBottom) || 0);
+    });
   };
   /* กล่องเรียงแนวนอน → ตารางไม่มีเส้น ความกว้างตามตำแหน่งบนหน้าจอ */
   DocxWriter.prototype.row = function (el, kids) {
@@ -180,18 +235,19 @@ var Office = (function () {
       cells.push({ w: right - r.left, el: c });
     });
     // ระยะจากขอบซ้ายของกล่องที่อยู่ข้างนอก (หน้า หรือช่องที่ซ้อนอยู่) เช่น ช่องลงชื่อที่ชิดขวาของหน้า
-    var ind = box.left - me.contentLeft, outer = me.contentLeft;
+    var ind = box.left - me.contentLeft, outer = me.contentLeft, outerR = me.contentRight;
     var bodies = cells.map(function (c) {
       if (!c.el) return Promise.resolve('');
       me.contentLeft = c.el.getBoundingClientRect().left; // เนื้อหาในช่องวัดจากขอบช่องเอง
-      var p = me.block(c.el); me.contentLeft = outer; return p;
+      me.contentRight = me.contentLeft + c.w;
+      var p = me.block(c.el); me.contentLeft = outer; me.contentRight = outerR; return p;
     });
     return Promise.all(bodies).then(function (parts) {
       return '<w:tbl><w:tblPr><w:tblW w:w="' + me.tw(box.width) + '" w:type="dxa"/>' + (ind > 2 ? '<w:tblInd w:w="' + me.tw(ind) + '" w:type="dxa"/>' : '') + '<w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="nil"/><w:left w:val="nil"/><w:bottom w:val="nil"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>' +
         '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
         cells.map(function (c) { return '<w:gridCol w:w="' + me.tw(c.w) + '"/>'; }).join('') + '</w:tblGrid><w:tr>' +
         cells.map(function (c, i) {
-          var b = parts[i] || ''; if (!/<\/w:p>$|<w:p\/>$/.test(b)) b += '<w:p/>';
+          var b = parts[i] || ''; if (!/<\/w:p>$|<w:p\/>$/.test(b)) b += me.form ? me.gap(0) : '<w:p/>';
           // ข้อความสั้น (หัวข้อ ช่องลงชื่อ) บนเว็บอยู่บรรทัดเดียว ใน Word ก็ไม่ให้ตัดบรรทัด
           var line = c.el && !c.el.querySelector('br') && (c.el.innerText || '').trim().length <= 60;
           return '<w:tc><w:tcPr><w:tcW w:w="' + me.tw(c.w) + '" w:type="dxa"/>' + (line ? '<w:noWrap/>' : '') + '</w:tcPr>' + b + '</w:tc>';
@@ -215,6 +271,14 @@ var Office = (function () {
     var known = widths.reduce(function (n, w) { return n + (w || 0); }, 0), unknown = 0;
     for (var i = 0; i < ncol; i++) if (!widths[i]) unknown++;
     for (i = 0; i < ncol; i++) if (!widths[i]) widths[i] = Math.max(20, (tw - known) / Math.max(1, unknown));
+    var tr = t.getBoundingClientRect(), c0 = rows[0] && rows[0].cells[0], pad = [80, 80], tInd = 0;
+    if (me.form && c0) {
+      pad = [me.tw(parseFloat(cs(c0).paddingLeft) || 0), me.tw(parseFloat(cs(c0).paddingRight) || 0)];
+      tInd = Math.max(0, me.tw(tr.left - me.contentLeft)) + pad[0];
+      // ตารางที่กว้างพอดีข้อความ: เผื่อความกว้างเล็กน้อย เพราะ Word วัดตัวอักษรต่างจากเบราว์เซอร์เล็กน้อย
+      var grow = Math.min(1.04, Math.max(1, (me.contentRight - tr.left) / tw));
+      widths = widths.map(function (w) { return w * grow; }); tw *= grow;
+    }
     var border = cs(rows[0] && rows[0].cells[0] || t).borderTopStyle !== 'none';
     var bdr = border ? '<w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>' : '';
     return Promise.all(grid.map(function (row) {
@@ -222,20 +286,22 @@ var Office = (function () {
         if (!c) return Promise.resolve('');
         if (c.cont) {
           if (!c.first || c.cont.rowSpan === 1) return Promise.resolve('');
-          return Promise.resolve('<w:tc><w:tcPr><w:tcW w:w="' + me.tw(widths[ci]) + '" w:type="dxa"/>' + (c.cont.colSpan > 1 ? '<w:gridSpan w:val="' + c.cont.colSpan + '"/>' : '') + '<w:vMerge/></w:tcPr><w:p/></w:tc>');
+          return Promise.resolve('<w:tc><w:tcPr><w:tcW w:w="' + me.tw(widths[ci]) + '" w:type="dxa"/>' + (c.cont.colSpan > 1 ? '<w:gridSpan w:val="' + c.cont.colSpan + '"/>' : '') + '<w:vMerge/></w:tcPr>' + (me.form ? me.gap(0) : '<w:p/>') + '</w:tc>');
         }
         var w = 0; for (var k = 0; k < c.colSpan; k++) w += widths[ci + k] || 0;
-        var va = { middle: 'center', bottom: 'bottom' }[cs(c).verticalAlign], outer = me.contentLeft;
+        var va = { middle: 'center', bottom: 'bottom' }[cs(c).verticalAlign], outer = me.contentLeft, outerR = me.contentRight;
         me.contentLeft = c.getBoundingClientRect().left + (parseFloat(cs(c).paddingLeft) || 0);
-        var started = me.block(c); me.contentLeft = outer;
+        me.contentRight = c.getBoundingClientRect().right - (parseFloat(cs(c).paddingRight) || 0);
+        var empty = me.form && '<w:p>' + me.pPr(c) + '</w:p>', started = me.block(c); me.contentLeft = outer; me.contentRight = outerR;
         return started.then(function (body) {
-          if (!/<\/w:p>$|<w:p\/>$/.test(body)) body += '<w:p>' + me.pPr(c) + '</w:p>'; // ช่องตารางต้องจบด้วยย่อหน้า
+          if (!/<\/w:p>$|<w:p\/>$/.test(body)) body += empty || '<w:p>' + me.pPr(c) + '</w:p>'; // ช่องตารางต้องจบด้วยย่อหน้า
           return '<w:tc><w:tcPr><w:tcW w:w="' + me.tw(w) + '" w:type="dxa"/>' + (c.colSpan > 1 ? '<w:gridSpan w:val="' + c.colSpan + '"/>' : '') + (c.rowSpan > 1 ? '<w:vMerge w:val="restart"/>' : '') + (va ? '<w:vAlign w:val="' + va + '"/>' : '') + '</w:tcPr>' + body + '</w:tc>';
         });
-      })).then(function (cells) { return '<w:tr>' + cells.join('') + '</w:tr>'; });
+      })).then(function (cells) { return '<w:tr>' + (me.form ? '<w:trPr><w:cantSplit/></w:trPr>' : '') + cells.join('') + '</w:tr>'; });
     })).then(function (trs) {
-      return '<w:tbl><w:tblPr><w:tblW w:w="' + me.tw(tw) + '" w:type="dxa"/><w:tblLayout w:type="fixed"/>' + bdr + '<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
-        widths.slice(0, ncol).map(function (w) { return '<w:gridCol w:w="' + me.tw(w) + '"/>'; }).join('') + '</w:tblGrid>' + trs.join('') + '</w:tbl><w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>';
+      var ts = cs(t);
+      return (me.form ? me.gap(parseFloat(ts.marginTop) || 0) : '') + '<w:tbl><w:tblPr><w:tblW w:w="' + me.tw(tw) + '" w:type="dxa"/>' + (tInd ? '<w:tblInd w:w="' + tInd + '" w:type="dxa"/>' : '') + bdr + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="' + pad[0] + '" w:type="dxa"/><w:right w:w="' + pad[1] + '" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>' +
+        widths.slice(0, ncol).map(function (w) { return '<w:gridCol w:w="' + me.tw(w) + '"/>'; }).join('') + '</w:tblGrid>' + trs.join('') + '</w:tbl>' + (me.form ? me.gap(parseFloat(ts.marginBottom) || 0) : '<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>');
     });
   };
   DocxWriter.prototype.build = function () {
@@ -244,14 +310,16 @@ var Office = (function () {
     var bodies = [], chain = Promise.resolve();
     me.pages.forEach(function (pg) {
       chain = chain.then(function () {
-        me.contentLeft = pg.getBoundingClientRect().left + (parseFloat(cs(pg).paddingLeft) || 0);
+        me.contentLeft = pg.getBoundingClientRect().left + pg.clientLeft + (parseFloat(cs(pg).paddingLeft) || 0);
+        me.contentRight = pg.getBoundingClientRect().left + pg.clientLeft + pg.clientWidth - (parseFloat(cs(pg).paddingRight) || 0);
         return me.block(pg).then(function (b) { bodies.push(b); });
       });
     });
     return chain.then(function () {
-      var body = bodies.join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      // แบบฟอร์มขึ้นหน้าใหม่ด้วยย่อหน้าจิ๋วที่ต้นหน้าถัดไป หน้าที่เต็มพอดีจึงไม่ดันเป็นหน้าว่าง
+      var body = me.form ? bodies.join(me.gap(0, true)) : bodies.join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
       var docXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>' +
-        body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1701" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>';
+        body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="' + me.mar.top + '" w:right="' + me.mar.right + '" w:bottom="' + me.mar.bottom + '" w:left="' + me.mar.left + '" w:header="' + Math.min(567, me.mar.top) + '" w:footer="' + Math.min(567, me.mar.bottom) + '" w:gutter="0"/></w:sectPr></w:body></w:document>';
       var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="' + FONT + '" w:hAnsi="' + FONT + '" w:cs="' + FONT + '" w:eastAsia="' + FONT + '"/><w:sz w:val="32"/><w:szCs w:val="32"/><w:lang w:val="th-TH" w:bidi="th-TH"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/><w:tblPr><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>';
       var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
         me.media.map(function (m) { return '<Relationship Id="' + m.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + m.name + '"/>'; }).join('') + '</Relationships>';
@@ -261,7 +329,7 @@ var Office = (function () {
         .concat(me.media.map(function (m) { return ['word/media/' + m.name, m.bytes]; })));
     });
   };
-  function toDocx(pages) { return new DocxWriter(Array.prototype.slice.call(pages)).build(); }
+  function toDocx(pages, opts) { return new DocxWriter(Array.prototype.slice.call(pages), opts).build(); }
 
   /* ---------- HTML → Excel: ทุกหน้าต่อกันในชีตเดียว ตารางลงช่องตรงกัน ข้อความอื่นเป็นแถวที่รวมช่องเต็มความกว้าง ---------- */
   function col(n) { var s = ''; n++; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
